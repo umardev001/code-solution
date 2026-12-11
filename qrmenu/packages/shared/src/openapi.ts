@@ -49,7 +49,9 @@ export function buildOpenApi(options: { includeTestOnly?: boolean } = {}): JsonO
           content:
             e.responseKind === 'png'
               ? { 'image/png': { schema: { type: 'string', format: 'binary' } } }
-              : {
+              : e.responseKind === 'file'
+                ? { 'application/octet-stream': { schema: { type: 'string', format: 'binary' } } }
+                : {
                   'application/json': { schema: toSchema(e.response, 'output') },
                   ...(e.csv ? { 'text/csv': { schema: { type: 'string', description: 'with ?format=csv (UTF-8 with BOM, opens in Excel)' } } } : {}),
                 },
@@ -66,6 +68,8 @@ export function buildOpenApi(options: { includeTestOnly?: boolean } = {}): JsonO
         required: true,
         content: Object.fromEntries(['image/jpeg', 'image/png', 'image/webp'].map((t) => [t, { schema: { type: 'string', format: 'binary', maxLength: 1048576 } }])),
       };
+    } else if (e.bodyKind === 'file') {
+      op.requestBody = { required: true, content: { 'application/octet-stream': { schema: { type: 'string', format: 'binary' } } } };
     }
     paths[oaPath] = { ...(paths[oaPath] ?? {}), [e.method.toLowerCase()]: op };
   }

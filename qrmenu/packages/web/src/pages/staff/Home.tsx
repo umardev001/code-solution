@@ -4,10 +4,12 @@ import { homeRouteOf } from '@qrmenu/shared';
 import { useAuth } from '../../lib/auth';
 import { useI18n } from '../../lib/i18n';
 import { Icon, LangButton } from '../../components/ui';
+import { useSetupRedirect } from '../../lib/setup';
 
 export function Home() {
   const { session } = useAuth();
   const { t } = useI18n();
+  useSetupRedirect();
   if (session) return <Navigate to={homeRouteOf(session.user.role)} replace />;
   return (
     <div className="flex min-h-full flex-col items-center justify-center gap-6 bg-gradient-to-br from-stone-900 via-stone-800 to-brand-900 p-6 text-center text-white">

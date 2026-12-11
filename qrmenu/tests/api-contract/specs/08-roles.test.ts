@@ -25,7 +25,7 @@ describe('role checks on every staff endpoint', () => {
     it(`${role}: ${denied.length} endpoints refused`, async () => {
       const token = await fx.token(role);
       for (const e of denied) {
-        const path = buildPath(e.path, { id: 'some-id' });
+        const path = buildPath(e.path, { id: 'some-id', name: 'some-name' });
         const res = await api(e.method, path, { token, body: e.method === 'GET' || e.method === 'DELETE' ? undefined : {} });
         expectError(res, 'FORBIDDEN');
       }
@@ -34,7 +34,7 @@ describe('role checks on every staff endpoint', () => {
 
   it('no token -> UNAUTHORIZED on every staff endpoint', async () => {
     for (const e of staffEndpoints) {
-      const res = await api(e.method, buildPath(e.path, { id: 'x' }));
+      const res = await api(e.method, buildPath(e.path, { id: 'x', name: 'x' }));
       expectError(res, 'UNAUTHORIZED');
     }
   });

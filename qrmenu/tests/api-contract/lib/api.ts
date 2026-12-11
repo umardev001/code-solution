@@ -96,7 +96,7 @@ export function expectOk(res: Res, status = 200): void {
 }
 
 export interface ResetOptions {
-  seed?: 'demo' | 'empty';
+  seed?: 'demo' | 'empty' | 'fresh';
   limits?: { order_interval_ms?: number; calls_per_hour?: number; print_retry_ms?: number };
 }
 

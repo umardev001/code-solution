@@ -4,6 +4,7 @@ import { api } from '../../lib/api';
 import { errorText, useI18n } from '../../lib/i18n';
 import { useToast } from '../../lib/hooks';
 import { Badge, Button, Card, Toast } from '../../components/ui';
+import { BackupsCard } from './BackupsCard';
 import { fmtTime, Loading, PageTitle, useLoad, useToken } from './common';
 
 interface SystemInfo {
@@ -59,6 +60,8 @@ export function SystemAdmin() {
         ))}
       </Card>
       <p className="mb-6 text-sm text-stone-600">{t('admin.ipHint')}</p>
+
+      <BackupsCard show={show} />
 
       <h3 className="mb-2 font-semibold">{t('admin.devices')}</h3>
       <Card className="overflow-x-auto">

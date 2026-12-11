@@ -30,11 +30,11 @@ export interface Endpoint {
   summary: string;
   query?: z.ZodType;
   body?: z.ZodType;
-  /** request body is a raw image (image/jpeg, image/png, image/webp), max 1 MB */
-  bodyKind?: 'json' | 'image';
+  /** request body is a raw image (image/jpeg, image/png, image/webp), max 1 MB; file = raw bytes (application/octet-stream), e.g. a backup */
+  bodyKind?: 'json' | 'image' | 'file';
   response: z.ZodType;
-  /** png = binary image instead of JSON (slip preview) */
-  responseKind?: 'json' | 'png';
+  /** png = binary image instead of JSON (slip preview); file = download (Content-Disposition: attachment) */
+  responseKind?: 'json' | 'png' | 'file';
   /** also answers text/csv with ?format=csv */
   csv?: boolean;
   /** success HTTP status */
@@ -147,6 +147,10 @@ export const ENDPOINTS = [
   { id: 'adminTableRegenerateToken', method: 'POST', path: '/admin/tables/:id/regenerate-token', auth: 'staff', permission: 'tables.manage', who: 'Owner, Manager', summary: 'New qr_token (old printed QR stops working)', response: S.AdminTableResponseSchema, phase: 1 },
   { id: 'adminQrCards', method: 'GET', path: '/admin/qr-cards', auth: 'staff', permission: 'tables.manage', who: 'Owner, Manager', summary: 'Printable cards: WiFi QR + menu QR per table', response: S.QrCardsResponseSchema, phase: 1 },
 
+  // ---- first-start setup wizard (Phase 3) ----
+  { id: 'setupStatus', method: 'GET', path: '/setup', auth: 'none', who: 'Anyone', summary: 'Is the first-start setup wizard still needed, and may this device run it (only the server device itself)?', response: S.SetupStatusResponseSchema, phase: 3 },
+  { id: 'setupComplete', method: 'POST', path: '/setup', auth: 'none', who: 'Owner, on the server device, first start only', summary: 'Finish the wizard: restaurant, tables 1..N, Owner name + new PIN, WiFi, printers. Logs the Owner in. SETUP_DONE once finished; FORBIDDEN from another device.', body: S.SetupBodySchema, response: S.SetupResponseSchema, status: 201, phase: 3 },
+
   // ---- admin: staff & settings ----
   { id: 'adminUsersList', method: 'GET', path: '/admin/users', auth: 'staff', permission: 'staff.manage', who: 'Owner', summary: 'Staff users', response: S.UsersResponseSchema, phase: 1 },
   { id: 'adminUserCreate', method: 'POST', path: '/admin/users', auth: 'staff', permission: 'staff.manage', who: 'Owner', summary: 'Create staff user with PIN (stored as scrypt hash)', body: S.UserCreateSchema, response: S.UserResponseSchema, status: 201, phase: 1 },
@@ -160,6 +164,14 @@ export const ENDPOINTS = [
   { id: 'adminPrinterUpdate', method: 'PATCH', path: '/admin/printers/:id', auth: 'staff', permission: 'settings.manage', who: 'Owner', summary: 'Update printer', body: S.PrinterUpdateSchema, response: S.PrinterResponseSchema, phase: 2 },
   { id: 'adminPrinterDelete', method: 'DELETE', path: '/admin/printers/:id', auth: 'staff', permission: 'settings.manage', who: 'Owner', summary: 'Delete printer (its categories go back to the kitchen printer, waiting jobs fail)', response: S.OkResponseSchema, phase: 2 },
   { id: 'adminPrinterTest', method: 'POST', path: '/admin/printers/:id/test', auth: 'staff', permission: 'settings.manage', who: 'Owner', summary: 'Test print with an Urdu and an English line; waits for the first try (max ~6 s)', response: S.PrintJobResponseSchema, phase: 2 },
+  // ---- backup and restore (Phase 3) ----
+  { id: 'adminBackupDownload', method: 'GET', path: '/admin/backup', auth: 'staff', permission: 'backup.manage', who: 'Owner', summary: 'Make a backup now and download it (.qrbackup = zip: manifest.json + qrmenu.db + uploads/). A copy stays in the backups folder.', response: z.unknown(), responseKind: 'file', phase: 3 },
+  { id: 'adminRestore', method: 'POST', path: '/admin/restore', auth: 'staff', permission: 'backup.manage', who: 'Owner', summary: 'Restore from an uploaded backup file (raw body, max 512 MB). The current data is backed up first; screens reconnect and staff may need to log in again.', bodyKind: 'file', response: S.RestoreResponseSchema, phase: 3 },
+  { id: 'adminBackupsList', method: 'GET', path: '/admin/backups', auth: 'staff', permission: 'backup.manage', who: 'Owner', summary: 'Saved backups on the server device (automatic every 2 hours and at day close, last 30 kept)', response: S.BackupsResponseSchema, phase: 3 },
+  { id: 'adminBackupCreate', method: 'POST', path: '/admin/backups', auth: 'staff', permission: 'backup.manage', who: 'Owner', summary: 'Make a backup now (kept in the backups folder and the extra folder)', response: S.BackupResponseSchema, status: 201, phase: 3 },
+  { id: 'adminBackupFolder', method: 'PUT', path: '/admin/backups/folder', auth: 'staff', permission: 'backup.manage', who: 'Owner', summary: "Second folder that gets a copy of every backup (USB drive, Google Drive desktop folder); '' = none. Version B only.", body: S.BackupFolderBodySchema, response: S.BackupsResponseSchema, phase: 3 },
+  { id: 'adminBackupGet', method: 'GET', path: '/admin/backups/:name', auth: 'staff', permission: 'backup.manage', who: 'Owner', summary: 'Download a saved backup', response: z.unknown(), responseKind: 'file', phase: 3 },
+  { id: 'adminBackupRestore', method: 'POST', path: '/admin/backups/:name/restore', auth: 'staff', permission: 'backup.manage', who: 'Owner', summary: 'Restore a saved backup (the current data is backed up first)', response: S.RestoreResponseSchema, phase: 3 },
   { id: 'systemInfo', method: 'GET', path: '/system/info', auth: 'staff', permission: 'system.info', who: 'Owner', summary: 'IP addresses, version, license, connected devices', response: S.SystemInfoResponseSchema, phase: 1 },
 
   // ---- test only ----

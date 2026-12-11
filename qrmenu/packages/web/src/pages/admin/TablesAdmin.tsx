@@ -21,7 +21,8 @@ export function TablesAdmin() {
   const { toast, show } = useToast();
   const tables = useLoad(() => api.get<{ tables: AdminTable[] }>('/admin/tables', { token }).then((r) => r.tables), [token]);
   const [edit, setEdit] = useState<Partial<AdminTable> | null>(null);
-  const [print, setPrint] = useState(false);
+  // the setup wizard opens /admin/tables?print=1 to print the new cards right away
+  const [print, setPrint] = useState(() => new URLSearchParams(window.location.search).get('print') === '1');
 
   if (print) return <QrCardsPrint onBack={() => setPrint(false)} />;
   if (!tables.data) return <Loading error={tables.error} retry={tables.reload} />;

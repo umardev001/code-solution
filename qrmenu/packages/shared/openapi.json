@@ -27,6 +27,10 @@
       "BILL_PAID": 409,
       "DISCOUNT_LIMIT": 403,
       "OPEN_TABLES": 409,
+      "BACKUP_INVALID": 400,
+      "BACKUP_TOO_NEW": 409,
+      "BACKUP_FOLDER": 400,
+      "SETUP_DONE": 409,
       "INTERNAL": 500
     }
   },
@@ -80,6 +84,10 @@
                   "BILL_PAID",
                   "DISCOUNT_LIMIT",
                   "OPEN_TABLES",
+                  "BACKUP_INVALID",
+                  "BACKUP_TOO_NEW",
+                  "BACKUP_FOLDER",
+                  "SETUP_DONE",
                   "INTERNAL"
                 ]
               },
@@ -20749,6 +20757,301 @@
         ]
       }
     },
+    "/setup": {
+      "get": {
+        "operationId": "setupStatus",
+        "summary": "Is the first-start setup wizard still needed, and may this device run it (only the server device itself)?",
+        "description": "Who: Anyone. Phase 3.",
+        "x-auth": "none",
+        "x-permission": null,
+        "x-roles": [],
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "needed": {
+                      "type": "boolean"
+                    },
+                    "allowed": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "needed",
+                    "allowed"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "operationId": "setupComplete",
+        "summary": "Finish the wizard: restaurant, tables 1..N, Owner name + new PIN, WiFi, printers. Logs the Owner in. SETUP_DONE once finished; FORBIDDEN from another device.",
+        "description": "Who: Owner, on the server device, first start only. Phase 3.",
+        "x-auth": "none",
+        "x-permission": null,
+        "x-roles": [],
+        "parameters": [],
+        "responses": {
+          "201": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "token": {
+                      "type": "string"
+                    },
+                    "expires_at": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 9007199254740991
+                    },
+                    "user": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 64
+                        },
+                        "name": {
+                          "type": "string"
+                        },
+                        "role": {
+                          "type": "string",
+                          "enum": [
+                            "owner",
+                            "manager",
+                            "cashier",
+                            "waiter",
+                            "kitchen"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "name",
+                        "role"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "permissions": {
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "enum": [
+                          "orders.view",
+                          "orders.approve",
+                          "orders.kitchen_status",
+                          "orders.serve",
+                          "orders.cancel",
+                          "orders.cancel_any",
+                          "orders.create",
+                          "discount.give",
+                          "discount.unlimited",
+                          "bill.manage",
+                          "sessions.close",
+                          "tables.view",
+                          "tables.transfer",
+                          "tables.manage",
+                          "menu.edit",
+                          "items.availability",
+                          "calls.handle",
+                          "devices.block",
+                          "reports.view",
+                          "reports.all_days",
+                          "staff.manage",
+                          "settings.manage",
+                          "backup.manage",
+                          "system.info"
+                        ]
+                      }
+                    },
+                    "tables_created": {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991
+                    }
+                  },
+                  "required": [
+                    "token",
+                    "expires_at",
+                    "user",
+                    "permissions",
+                    "tables_created"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "restaurant_name": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 80
+                  },
+                  "restaurant_name_ur": {
+                    "type": "string",
+                    "maxLength": 80
+                  },
+                  "address": {
+                    "type": "string",
+                    "maxLength": 200
+                  },
+                  "phone": {
+                    "type": "string",
+                    "maxLength": 40
+                  },
+                  "tables": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 200
+                  },
+                  "owner_name": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 80
+                  },
+                  "owner_pin": {
+                    "type": "string",
+                    "pattern": "^\\d{4,6}$"
+                  },
+                  "wifi_ssid": {
+                    "type": "string",
+                    "maxLength": 32
+                  },
+                  "wifi_password": {
+                    "type": "string",
+                    "maxLength": 63
+                  },
+                  "wifi_type": {
+                    "type": "string",
+                    "enum": [
+                      "WPA",
+                      "WEP",
+                      "nopass"
+                    ]
+                  },
+                  "default_lang": {
+                    "type": "string",
+                    "enum": [
+                      "en",
+                      "ur"
+                    ]
+                  },
+                  "printers": {
+                    "maxItems": 10,
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "name": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 80
+                        },
+                        "connection": {
+                          "type": "string",
+                          "enum": [
+                            "lan",
+                            "usb",
+                            "bluetooth"
+                          ]
+                        },
+                        "address": {
+                          "type": "string",
+                          "maxLength": 120
+                        },
+                        "paper_width": {
+                          "anyOf": [
+                            {
+                              "type": "number",
+                              "const": 58
+                            },
+                            {
+                              "type": "number",
+                              "const": 80
+                            }
+                          ]
+                        },
+                        "use_for": {
+                          "type": "string",
+                          "enum": [
+                            "kitchen",
+                            "bar",
+                            "bill",
+                            "all"
+                          ]
+                        },
+                        "active": {
+                          "type": "boolean"
+                        },
+                        "open_drawer": {
+                          "type": "boolean"
+                        }
+                      },
+                      "required": [
+                        "name",
+                        "connection",
+                        "address"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "sample_menu": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "restaurant_name",
+                  "tables",
+                  "owner_pin"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        }
+      }
+    },
     "/admin/users": {
       "get": {
         "operationId": "adminUsersList",
@@ -22967,6 +23270,746 @@
         ]
       }
     },
+    "/admin/backup": {
+      "get": {
+        "operationId": "adminBackupDownload",
+        "summary": "Make a backup now and download it (.qrbackup = zip: manifest.json + qrmenu.db + uploads/). A copy stays in the backups folder.",
+        "description": "Who: Owner. Phase 3.",
+        "x-auth": "staff",
+        "x-permission": "backup.manage",
+        "x-roles": [
+          "owner"
+        ],
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/octet-stream": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "staffToken": []
+          }
+        ]
+      }
+    },
+    "/admin/restore": {
+      "post": {
+        "operationId": "adminRestore",
+        "summary": "Restore from an uploaded backup file (raw body, max 512 MB). The current data is backed up first; screens reconnect and staff may need to log in again.",
+        "description": "Who: Owner. Phase 3.",
+        "x-auth": "staff",
+        "x-permission": "backup.manage",
+        "x-roles": [
+          "owner"
+        ],
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "type": "boolean",
+                      "const": true
+                    },
+                    "restored": {
+                      "type": "object",
+                      "properties": {
+                        "app": {
+                          "type": "string",
+                          "const": "IronicXsoft QR Menu"
+                        },
+                        "format": {
+                          "type": "number",
+                          "const": 1
+                        },
+                        "schema_version": {
+                          "type": "integer",
+                          "minimum": 1,
+                          "maximum": 9007199254740991
+                        },
+                        "created_at": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 9007199254740991
+                        },
+                        "reason": {
+                          "type": "string",
+                          "enum": [
+                            "manual",
+                            "auto",
+                            "day-close",
+                            "before-restore",
+                            "before-update"
+                          ]
+                        },
+                        "host": {
+                          "type": "string"
+                        },
+                        "app_version": {
+                          "type": "string"
+                        },
+                        "restaurant_name": {
+                          "type": "string"
+                        },
+                        "counts": {
+                          "type": "object",
+                          "properties": {
+                            "orders": {
+                              "type": "integer",
+                              "minimum": -9007199254740991,
+                              "maximum": 9007199254740991
+                            },
+                            "bills": {
+                              "type": "integer",
+                              "minimum": -9007199254740991,
+                              "maximum": 9007199254740991
+                            },
+                            "items": {
+                              "type": "integer",
+                              "minimum": -9007199254740991,
+                              "maximum": 9007199254740991
+                            },
+                            "users": {
+                              "type": "integer",
+                              "minimum": -9007199254740991,
+                              "maximum": 9007199254740991
+                            }
+                          },
+                          "required": [
+                            "orders",
+                            "bills",
+                            "items",
+                            "users"
+                          ],
+                          "additionalProperties": false
+                        }
+                      },
+                      "required": [
+                        "app",
+                        "format",
+                        "schema_version",
+                        "created_at",
+                        "reason",
+                        "host",
+                        "app_version",
+                        "restaurant_name",
+                        "counts"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "safety_backup": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "restored",
+                    "safety_backup"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "staffToken": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/octet-stream": {
+              "schema": {
+                "type": "string",
+                "format": "binary"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/admin/backups": {
+      "get": {
+        "operationId": "adminBackupsList",
+        "summary": "Saved backups on the server device (automatic every 2 hours and at day close, last 30 kept)",
+        "description": "Who: Owner. Phase 3.",
+        "x-auth": "staff",
+        "x-permission": "backup.manage",
+        "x-roles": [
+          "owner"
+        ],
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "backups": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "name": {
+                            "type": "string"
+                          },
+                          "size": {
+                            "type": "integer",
+                            "minimum": -9007199254740991,
+                            "maximum": 9007199254740991
+                          },
+                          "created_at": {
+                            "type": "integer",
+                            "minimum": 0,
+                            "maximum": 9007199254740991
+                          },
+                          "reason": {
+                            "type": "string",
+                            "enum": [
+                              "manual",
+                              "auto",
+                              "day-close",
+                              "before-restore",
+                              "before-update"
+                            ]
+                          }
+                        },
+                        "required": [
+                          "name",
+                          "size",
+                          "created_at",
+                          "reason"
+                        ],
+                        "additionalProperties": false
+                      }
+                    },
+                    "folder": {
+                      "type": "string"
+                    },
+                    "extra_folder": {
+                      "type": "string"
+                    },
+                    "extra_error": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "keep": {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991
+                    },
+                    "auto_every_ms": {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991
+                    },
+                    "last_backup_at": {
+                      "anyOf": [
+                        {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 9007199254740991
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    }
+                  },
+                  "required": [
+                    "backups",
+                    "folder",
+                    "extra_folder",
+                    "extra_error",
+                    "keep",
+                    "auto_every_ms",
+                    "last_backup_at"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "staffToken": []
+          }
+        ]
+      },
+      "post": {
+        "operationId": "adminBackupCreate",
+        "summary": "Make a backup now (kept in the backups folder and the extra folder)",
+        "description": "Who: Owner. Phase 3.",
+        "x-auth": "staff",
+        "x-permission": "backup.manage",
+        "x-roles": [
+          "owner"
+        ],
+        "parameters": [],
+        "responses": {
+          "201": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "backup": {
+                      "type": "object",
+                      "properties": {
+                        "name": {
+                          "type": "string"
+                        },
+                        "size": {
+                          "type": "integer",
+                          "minimum": -9007199254740991,
+                          "maximum": 9007199254740991
+                        },
+                        "created_at": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 9007199254740991
+                        },
+                        "reason": {
+                          "type": "string",
+                          "enum": [
+                            "manual",
+                            "auto",
+                            "day-close",
+                            "before-restore",
+                            "before-update"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "name",
+                        "size",
+                        "created_at",
+                        "reason"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "backup"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "staffToken": []
+          }
+        ]
+      }
+    },
+    "/admin/backups/folder": {
+      "put": {
+        "operationId": "adminBackupFolder",
+        "summary": "Second folder that gets a copy of every backup (USB drive, Google Drive desktop folder); '' = none. Version B only.",
+        "description": "Who: Owner. Phase 3.",
+        "x-auth": "staff",
+        "x-permission": "backup.manage",
+        "x-roles": [
+          "owner"
+        ],
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "backups": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "name": {
+                            "type": "string"
+                          },
+                          "size": {
+                            "type": "integer",
+                            "minimum": -9007199254740991,
+                            "maximum": 9007199254740991
+                          },
+                          "created_at": {
+                            "type": "integer",
+                            "minimum": 0,
+                            "maximum": 9007199254740991
+                          },
+                          "reason": {
+                            "type": "string",
+                            "enum": [
+                              "manual",
+                              "auto",
+                              "day-close",
+                              "before-restore",
+                              "before-update"
+                            ]
+                          }
+                        },
+                        "required": [
+                          "name",
+                          "size",
+                          "created_at",
+                          "reason"
+                        ],
+                        "additionalProperties": false
+                      }
+                    },
+                    "folder": {
+                      "type": "string"
+                    },
+                    "extra_folder": {
+                      "type": "string"
+                    },
+                    "extra_error": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "keep": {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991
+                    },
+                    "auto_every_ms": {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991
+                    },
+                    "last_backup_at": {
+                      "anyOf": [
+                        {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 9007199254740991
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    }
+                  },
+                  "required": [
+                    "backups",
+                    "folder",
+                    "extra_folder",
+                    "extra_error",
+                    "keep",
+                    "auto_every_ms",
+                    "last_backup_at"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "staffToken": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "extra_folder": {
+                    "type": "string",
+                    "maxLength": 260
+                  }
+                },
+                "required": [
+                  "extra_folder"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        }
+      }
+    },
+    "/admin/backups/{name}": {
+      "get": {
+        "operationId": "adminBackupGet",
+        "summary": "Download a saved backup",
+        "description": "Who: Owner. Phase 3.",
+        "x-auth": "staff",
+        "x-permission": "backup.manage",
+        "x-roles": [
+          "owner"
+        ],
+        "parameters": [
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/octet-stream": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "staffToken": []
+          }
+        ]
+      }
+    },
+    "/admin/backups/{name}/restore": {
+      "post": {
+        "operationId": "adminBackupRestore",
+        "summary": "Restore a saved backup (the current data is backed up first)",
+        "description": "Who: Owner. Phase 3.",
+        "x-auth": "staff",
+        "x-permission": "backup.manage",
+        "x-roles": [
+          "owner"
+        ],
+        "parameters": [
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "type": "boolean",
+                      "const": true
+                    },
+                    "restored": {
+                      "type": "object",
+                      "properties": {
+                        "app": {
+                          "type": "string",
+                          "const": "IronicXsoft QR Menu"
+                        },
+                        "format": {
+                          "type": "number",
+                          "const": 1
+                        },
+                        "schema_version": {
+                          "type": "integer",
+                          "minimum": 1,
+                          "maximum": 9007199254740991
+                        },
+                        "created_at": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 9007199254740991
+                        },
+                        "reason": {
+                          "type": "string",
+                          "enum": [
+                            "manual",
+                            "auto",
+                            "day-close",
+                            "before-restore",
+                            "before-update"
+                          ]
+                        },
+                        "host": {
+                          "type": "string"
+                        },
+                        "app_version": {
+                          "type": "string"
+                        },
+                        "restaurant_name": {
+                          "type": "string"
+                        },
+                        "counts": {
+                          "type": "object",
+                          "properties": {
+                            "orders": {
+                              "type": "integer",
+                              "minimum": -9007199254740991,
+                              "maximum": 9007199254740991
+                            },
+                            "bills": {
+                              "type": "integer",
+                              "minimum": -9007199254740991,
+                              "maximum": 9007199254740991
+                            },
+                            "items": {
+                              "type": "integer",
+                              "minimum": -9007199254740991,
+                              "maximum": 9007199254740991
+                            },
+                            "users": {
+                              "type": "integer",
+                              "minimum": -9007199254740991,
+                              "maximum": 9007199254740991
+                            }
+                          },
+                          "required": [
+                            "orders",
+                            "bills",
+                            "items",
+                            "users"
+                          ],
+                          "additionalProperties": false
+                        }
+                      },
+                      "required": [
+                        "app",
+                        "format",
+                        "schema_version",
+                        "created_at",
+                        "reason",
+                        "host",
+                        "app_version",
+                        "restaurant_name",
+                        "counts"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "safety_backup": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "restored",
+                    "safety_backup"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "staffToken": []
+          }
+        ]
+      }
+    },
     "/system/info": {
       "get": {
         "operationId": "systemInfo",
@@ -23306,7 +24349,8 @@
                     "type": "string",
                     "enum": [
                       "demo",
-                      "empty"
+                      "empty",
+                      "fresh"
                     ]
                   },
                   "limits": {

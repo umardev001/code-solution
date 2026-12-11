@@ -26,6 +26,8 @@ export interface SettingsRow {
   server_url: string;
   bill_footer: string;
   slip_lang: string;
+  setup_done: number;
+  backup_extra_dir: string;
   license_json: string;
   menu_version: number;
   updated_at: number;

@@ -44,6 +44,12 @@ export class PrintQueue {
     return this.idle;
   }
 
+  /** Start again after stop() (used by a restore, which swaps the database underneath). */
+  resume(): void {
+    this.stopped = false;
+    this.start();
+  }
+
   /** Wake the worker (call after queuing jobs). */
   kick(): void {
     if (this.stopped) return;

@@ -18,7 +18,7 @@ import { api, randomId } from '../../lib/api';
 import { useAuth } from '../../lib/auth';
 import { errorText, useI18n, type TKey } from '../../lib/i18n';
 import { useNow, useToast } from '../../lib/hooks';
-import { audioReady, beep, unlockAudio, vibrate } from '../../lib/sound';
+import { audioReady, autoUnlockAudio, beep, notify, unlockAudio, vibrate } from '../../lib/sound';
 import { orderPlace, useStaffFeed } from '../../lib/staffFeed';
 import { StaffShell } from '../../components/StaffShell';
 import { Badge, Button, cx, Empty, Icon, Money, Select, Sheet, Spinner, Stepper, Textarea, Toast } from '../../components/ui';
@@ -45,6 +45,10 @@ export function WaiterScreen() {
   const [openTable, setOpenTable] = useState<string | null>(null);
   const [composer, setComposer] = useState<{ tableId: string | null } | null>(null);
   const [soundOn, setSoundOn] = useState(audioReady());
+  // Staff app: sound works without the first tap
+  useEffect(() => {
+    void autoUnlockAudio().then(setSoundOn);
+  }, []);
 
   const feed = useStaffFeed({
     statuses: 'pending_approval,new,preparing,ready,served',
@@ -55,12 +59,16 @@ export function WaiterScreen() {
       if (e.type === 'call.created') {
         beep('call');
         vibrate();
+        const c = e.data as Call;
+        notify(`${t('common.table')} ${c.table_label}`, t(`call.${c.type}` as TKey));
       } else if (e.type === 'order.created' && (e.data as Order).status === 'pending_approval') {
         beep('order');
         vibrate();
+        notify(`${t('common.table')} ${(e.data as Order).table_label ?? ''}`, t('common.order'));
       } else if (e.type === 'order.updated' && (e.data as Order).status === 'ready') {
         beep('ready');
         vibrate([150]);
+        notify(`${t('common.table')} ${(e.data as Order).table_label ?? ''}`, t('status.ready'));
       }
     },
   });

@@ -323,6 +323,17 @@ ALTER TABLE payments ADD COLUMN tendered INTEGER;
 ALTER TABLE business_days ADD COLUMN note TEXT NOT NULL DEFAULT '';
 `,
   },
+  {
+    version: 3,
+    name: 'Phase 3: setup wizard flag, extra backup folder',
+    sql: /* sql */ `
+ALTER TABLE settings ADD COLUMN setup_done INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE settings ADD COLUMN backup_extra_dir TEXT NOT NULL DEFAULT '';
+-- an install that is already in use does not get the first-start wizard
+UPDATE settings SET setup_done = 1
+ WHERE EXISTS (SELECT 1 FROM orders) OR EXISTS (SELECT 1 FROM tables) OR (SELECT COUNT(*) FROM users) > 1;
+`,
+  },
 ];
 
 export const LATEST_SCHEMA_VERSION = MIGRATIONS[MIGRATIONS.length - 1].version;

@@ -4,6 +4,7 @@ import { Link, useLocation } from 'react-router';
 import { useAuth } from '../lib/auth';
 import { useI18n, type TKey } from '../lib/i18n';
 import type { LiveStatus } from '../lib/live';
+import { nativeApp } from '../lib/sound';
 import { cx, Icon, LangButton, LiveDot } from './ui';
 
 export function StaffShell({ title, live, actions, children, dark, nav }: { title: ReactNode; live?: LiveStatus; actions?: ReactNode; children: ReactNode; dark?: boolean; nav?: ReactNode }) {
@@ -36,6 +37,11 @@ export function StaffShell({ title, live, actions, children, dark, nav }: { titl
         {nav}
         <div className="ms-auto flex items-center gap-2">
           {actions}
+          {nativeApp()?.changeServer && (
+            <button onClick={() => nativeApp()?.changeServer?.()} className={cx('rounded-xl px-2 py-1.5', dark ? 'hover:bg-stone-800' : 'hover:bg-stone-100')} title={t('staffapp.changeServer')} aria-label={t('staffapp.changeServer')}>
+              <Icon name="server" />
+            </button>
+          )}
           <LangButton className="text-stone-800" />
           {session && (
             <button onClick={logout} className={cx('flex items-center gap-2 rounded-xl px-3 py-1.5 text-sm', dark ? 'hover:bg-stone-800' : 'hover:bg-stone-100')} title={t('common.logout')}>

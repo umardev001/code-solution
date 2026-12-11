@@ -5,7 +5,7 @@ import { api } from '../../lib/api';
 import { useAuth } from '../../lib/auth';
 import { errorText, useI18n, type TKey } from '../../lib/i18n';
 import { useNow, useToast, useWakeLock } from '../../lib/hooks';
-import { audioReady, beep, unlockAudio } from '../../lib/sound';
+import { audioReady, autoUnlockAudio, beep, notify, unlockAudio } from '../../lib/sound';
 import { orderPlace, useStaffFeed } from '../../lib/staffFeed';
 import { StaffShell } from '../../components/StaffShell';
 import { Badge, Button, cx, Icon, Sheet, Spinner, Toast, Toggle } from '../../components/ui';
@@ -21,6 +21,10 @@ export function KitchenBoard() {
   const { session } = useAuth();
   const { toast, show } = useToast();
   const [soundOn, setSoundOn] = useState(audioReady());
+  // Staff app: sound works without the first tap
+  useEffect(() => {
+    void autoUnlockAudio().then(setSoundOn);
+  }, []);
   const [stockOpen, setStockOpen] = useState(false);
   const [busy, setBusy] = useState<string | null>(null);
   const loadedAt = useRef(Date.now());
@@ -31,7 +35,11 @@ export function KitchenBoard() {
     statuses: 'new,preparing,ready',
     deviceName: `Kitchen screen (${session?.user.name ?? ''})`,
     onEvent: (e) => {
-      if ((e.type === 'order.created' || e.type === 'order.updated') && (e.data as Order).status === 'new') beep('order');
+      if ((e.type === 'order.created' || e.type === 'order.updated') && (e.data as Order).status === 'new') {
+        beep('order');
+        const o = e.data as Order;
+        notify(t('kitchen.title'), `${t('common.table')} ${o.table_label ?? ''} · #${o.day_no}`);
+      }
     },
   });
 

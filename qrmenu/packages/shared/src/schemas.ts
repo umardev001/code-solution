@@ -63,6 +63,10 @@ export const ERROR_CODES = [
   'BILL_PAID',
   'DISCOUNT_LIMIT',
   'OPEN_TABLES',
+  'BACKUP_INVALID',
+  'BACKUP_TOO_NEW',
+  'BACKUP_FOLDER',
+  'SETUP_DONE',
   'INTERNAL',
 ] as const;
 export const ErrorCodeSchema = z.enum(ERROR_CODES);
@@ -101,6 +105,10 @@ export const ERROR_HTTP_STATUS: Record<ErrorCode, number> = {
   BILL_PAID: 409,
   DISCOUNT_LIMIT: 403,
   OPEN_TABLES: 409,
+  BACKUP_INVALID: 400,
+  BACKUP_TOO_NEW: 409,
+  BACKUP_FOLDER: 400,
+  SETUP_DONE: 409,
   INTERNAL: 500,
 };
 
@@ -607,7 +615,8 @@ export const ImageResponseSchema = z.object({ image_url: z.string(), bytes: z.nu
 /** Test-only API (enabled with QRMENU_TEST_API=1; Android host: debug builds only). */
 export const TestResetBodySchema = z
   .object({
-    seed: z.enum(['demo', 'empty']).optional(),
+    /** demo = fixture; empty = no data at all; fresh = like a first start (Owner PIN 1234, setup wizard needed) */
+    seed: z.enum(['demo', 'empty', 'fresh']).optional(),
     limits: z
       .object({
         order_interval_ms: z.number().int().min(0).optional(),
@@ -1050,3 +1059,94 @@ export const ItemsReportSchema = z.object({
   total_amount: Paisa,
 });
 export type ItemsReport = z.infer<typeof ItemsReportSchema>;
+
+// ---------- backup and restore (Phase 3, spec Sections 8 and 9) ----------
+/** A backup is one zip file: manifest.json + qrmenu.db (SQLite) + uploads/ (photos, logo). */
+export const BACKUP_EXT = '.qrbackup';
+export const BACKUP_APP_NAME = 'IronicXsoft QR Menu';
+export const BACKUP_FORMAT = 1;
+/** automatic backups: every 2 hours (when something changed) and at every day close; keep the last 30 */
+export const BACKUP_KEEP = 30;
+export const BACKUP_AUTO_EVERY_MS = 2 * 60 * 60 * 1000;
+/** largest backup file a restore accepts */
+export const BACKUP_MAX_BYTES = 512 * 1024 * 1024;
+
+export const BackupReasonSchema = z.enum(['manual', 'auto', 'day-close', 'before-restore', 'before-update']);
+export type BackupReason = z.infer<typeof BackupReasonSchema>;
+/** file name: qrmenu-YYYYMMDD-HHMMSS[-n]-<reason>.qrbackup (server local time) */
+export const BACKUP_NAME_RE = /^qrmenu-(\d{8})-(\d{6})(?:-(\d{1,3}))?-(manual|auto|day-close|before-restore|before-update)\.qrbackup$/;
+
+export const BackupSchema = z.object({
+  name: z.string(),
+  size: z.number().int(),
+  created_at: EpochMs,
+  reason: BackupReasonSchema,
+});
+export type Backup = z.infer<typeof BackupSchema>;
+export const BackupsResponseSchema = z.object({
+  /** newest first */
+  backups: z.array(BackupSchema),
+  /** folder on the server device that holds the backups */
+  folder: z.string(),
+  /** second folder that gets a copy of every backup ('' = none): USB drive or Google Drive desktop folder */
+  extra_folder: z.string(),
+  /** last problem with the extra folder, if any */
+  extra_error: z.string().nullable(),
+  keep: z.number().int(),
+  auto_every_ms: z.number().int(),
+  last_backup_at: EpochMs.nullable(),
+});
+export type BackupsResponse = z.infer<typeof BackupsResponseSchema>;
+export const BackupResponseSchema = z.object({ backup: BackupSchema });
+export const BackupFolderBodySchema = z.object({ extra_folder: z.string().trim().max(260) }).strict();
+export const BackupManifestSchema = z.object({
+  app: z.literal(BACKUP_APP_NAME),
+  format: z.literal(BACKUP_FORMAT),
+  schema_version: z.number().int().min(1),
+  created_at: EpochMs,
+  reason: BackupReasonSchema,
+  /** 'node' (Version B PC) or 'android' (Version A host): a backup restores on either */
+  host: z.string(),
+  app_version: z.string(),
+  restaurant_name: z.string(),
+  counts: z.object({ orders: z.number().int(), bills: z.number().int(), items: z.number().int(), users: z.number().int() }),
+});
+export type BackupManifest = z.infer<typeof BackupManifestSchema>;
+export const RestoreResponseSchema = z.object({
+  ok: z.literal(true),
+  restored: BackupManifestSchema,
+  /** backup of the data that was replaced (to undo the restore) */
+  safety_backup: z.string(),
+});
+export type RestoreResponse = z.infer<typeof RestoreResponseSchema>;
+
+// ---------- first-start setup wizard (Phase 3, spec Section 9 step 4) ----------
+export const SetupStatusResponseSchema = z.object({
+  /** true until the wizard has been finished once */
+  needed: z.boolean(),
+  /** the wizard only runs on the server device itself (localhost), never from a phone */
+  allowed: z.boolean(),
+});
+export type SetupStatus = z.infer<typeof SetupStatusResponseSchema>;
+export const SetupBodySchema = z
+  .object({
+    restaurant_name: name,
+    restaurant_name_ur: nameOptional.optional(),
+    address: text(200).optional(),
+    phone: text(40).optional(),
+    /** tables 1..N are created (labels "1", "2", ...) */
+    tables: z.number().int().min(1).max(200),
+    owner_name: name.optional(),
+    /** new Owner PIN: the default 1234 is not accepted */
+    owner_pin: PinSchema.refine((p) => p !== '1234', 'Choose a PIN other than 1234'),
+    wifi_ssid: text(32).optional(),
+    wifi_password: text(63).optional(),
+    wifi_type: WifiTypeSchema.optional(),
+    default_lang: LangSchema.optional(),
+    printers: z.array(PrinterCreateSchema).max(10).optional(),
+    /** start with the sample menu (6 categories, 13 items) to edit later; only when the menu is empty */
+    sample_menu: z.boolean().optional(),
+  })
+  .strict();
+export type SetupBody = z.infer<typeof SetupBodySchema>;
+export const SetupResponseSchema = LoginResponseSchema.extend({ tables_created: z.number().int() });

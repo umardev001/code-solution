@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, describe, expect, it } from 'vitest';
@@ -15,6 +15,8 @@ import { renderSlip } from './print/render.js';
 import { parseLanAddress, PrintError, sendToPrinter } from './print/transport.js';
 import { createServer } from './app.js';
 import { seedDemo, wipeData } from './seed.js';
+import { backupsDir, inspectBackup, listBackupFiles, rotateBackups, runAutoBackup, writeBackupFile } from './backup.js';
+import { isServerDevice } from './routes/system.js';
 
 const dirs: string[] = [];
 const tmp = () => {
@@ -160,7 +162,7 @@ describe('web UI serving (offline, from the built packages/web/dist)', () => {
       expect(js.headers.get('cache-control')).toBe('public, max-age=31536000, immutable');
       const font = await fetch(`${base}/assets/poppins-latin-400-normal-x.woff2`);
       expect(font.status).toBe(200);
-      for (const route of ['/t/5?k=abc', '/kitchen', '/admin/menu']) {
+      for (const route of ['/', '/t/5?k=abc', '/kitchen', '/admin/menu', '/setup']) {
         const page = await fetch(base + route);
         expect(page.status).toBe(200);
         expect(page.headers.get('content-type')).toContain('text/html');
@@ -308,6 +310,101 @@ describe('audit log (Section 15: cancel needs a reason and an audit entry)', () 
       expect(find('bill.discount')[0]).toMatchObject({ reason: 'regular' });
       expect(find('payment.add')).toEqual([expect.objectContaining({ method: 'cash', amount: b2.total })]);
       expect(find('bill.paid')).toHaveLength(1);
+    } finally {
+      await s.close();
+    }
+  });
+});
+
+describe('backups (Phase 3, spec Section 9)', () => {
+  it('an update over an old install backs up the data before migrating, and marks the wizard as done', async () => {
+    const dir = tmp();
+    const v2 = new Database(join(dir, 'qrmenu.db'));
+    for (const m of MIGRATIONS.filter((x) => x.version <= 2)) v2.exec(m.sql);
+    v2.pragma('user_version = 2');
+    v2.prepare(`UPDATE settings SET restaurant_name = 'Phase 2 Cafe'`).run();
+    v2.prepare(`INSERT INTO tables (id, label, area, seats, qr_token, status, sort, created_at) VALUES ('t1', '1', '', 4, 'tok', 'free', 1, 1)`).run();
+    v2.close();
+    mkdirSync(join(dir, 'uploads', 'items'), { recursive: true });
+    writeFileSync(join(dir, 'uploads', 'items', 'x.webp'), Buffer.alloc(500, 7));
+
+    const s = await createServer({ dataDir: dir, inMemory: false, logger: false, webDir: null, port: 0 });
+    try {
+      const files = listBackupFiles(backupsDir(dir));
+      expect(files.map((f) => f.reason)).toEqual(['before-update']);
+      const b = inspectBackup(readFileSync(join(backupsDir(dir), files[0].name)));
+      expect(b.manifest).toMatchObject({ schema_version: 2, restaurant_name: 'Phase 2 Cafe', reason: 'before-update' });
+      expect(b.uploads.get('items/x.webp')?.length).toBe(500);
+      expect(schemaVersion(s.db)).toBe(LATEST_SCHEMA_VERSION);
+      expect(s.db.prepare('SELECT setup_done, restaurant_name FROM settings').get()).toEqual({ setup_done: 1, restaurant_name: 'Phase 2 Cafe' });
+    } finally {
+      await s.close();
+    }
+    // starting again: nothing to migrate, no new backup
+    const again = await createServer({ dataDir: dir, logger: false, webDir: null, port: 0 });
+    await again.close();
+    expect(listBackupFiles(backupsDir(dir))).toHaveLength(1);
+  });
+
+  it('refuses to open a database from a newer version (no silent downgrade)', async () => {
+    const dir = tmp();
+    const db = openDatabase(dir);
+    db.pragma('user_version = 99');
+    db.close();
+    await expect(createServer({ dataDir: dir, logger: false, webDir: null, port: 0 })).rejects.toThrow(/newer QR Menu/);
+  });
+
+  it('automatic backup every 2 hours, only when something changed; the last 30 are kept', async () => {
+    const dir = tmp();
+    const s = await createServer({ dataDir: dir, logger: false, webDir: null, port: 0 });
+    try {
+      const ctx = s.ctx;
+      expect(runAutoBackup(ctx)).toBeNull(); // empty install: nothing to keep yet
+      seedDemo(ctx);
+      const first = runAutoBackup(ctx);
+      expect(first?.reason).toBe('auto');
+      expect(runAutoBackup(ctx)).toBeNull(); // too soon
+      ctx.clock.advance(2 * 60 * 60 * 1000 + 1000);
+      expect(runAutoBackup(ctx)).toBeNull(); // 2 hours, but nothing changed
+      ctx.db.prepare(`UPDATE settings SET phone = '0300-0000000'`).run();
+      expect(runAutoBackup(ctx)?.reason).toBe('auto');
+
+      for (let i = 0; i < 35; i++) writeBackupFile({ db: ctx.db, dataDir: dir, uploadsDir: ctx.uploadsDir, now: ctx.clock.now(), appVersion: 'test' }, 'manual');
+      const kept = listBackupFiles(backupsDir(dir));
+      expect(kept).toHaveLength(30);
+      expect(new Set(kept.map((k) => k.name)).size).toBe(30);
+      // only our own files are ever deleted
+      writeFileSync(join(backupsDir(dir), 'my-notes.txt'), 'keep');
+      rotateBackups(backupsDir(dir), 5);
+      expect(listBackupFiles(backupsDir(dir))).toHaveLength(5);
+      expect(existsSync(join(backupsDir(dir), 'my-notes.txt'))).toBe(true);
+      expect(readdirSync(backupsDir(dir)).filter((f) => f.endsWith('.tmp'))).toEqual([]);
+    } finally {
+      await s.close();
+    }
+  });
+
+  it('the setup wizard only answers the server device itself', () => {
+    expect(isServerDevice('127.0.0.1')).toBe(true);
+    expect(isServerDevice('::1')).toBe(true);
+    expect(isServerDevice('::ffff:127.0.0.1')).toBe(true);
+    expect(isServerDevice('203.0.113.77')).toBe(false);
+  });
+
+  it('restore works on an in-memory server too (same code path as the Android-style memory DB)', async () => {
+    const dir = tmp();
+    const s = await createServer({ dataDir: dir, inMemory: true, logger: false, webDir: null, port: 0 });
+    try {
+      seedDemo(s.ctx);
+      const login = await s.app.inject({ method: 'POST', url: '/api/v1/auth/login', payload: { user_id: (s.db.prepare(`SELECT id FROM users WHERE role='owner'`).get() as { id: string }).id, pin: '1234' } });
+      const token = (login.json() as { token: string }).token;
+      const dl = await s.app.inject({ method: 'GET', url: '/api/v1/admin/backup', headers: { authorization: `Bearer ${token}` } });
+      expect(dl.statusCode).toBe(200);
+      s.db.exec('DELETE FROM item_addons; DELETE FROM item_variants; DELETE FROM items;');
+      expect((s.db.prepare('SELECT COUNT(*) n FROM items').get() as { n: number }).n).toBe(0);
+      const r = await s.app.inject({ method: 'POST', url: '/api/v1/admin/restore', headers: { authorization: `Bearer ${token}`, 'content-type': 'application/octet-stream' }, payload: dl.rawPayload });
+      expect(r.statusCode, r.body).toBe(200);
+      expect((s.db.prepare('SELECT COUNT(*) n FROM items').get() as { n: number }).n).toBeGreaterThan(5);
     } finally {
       await s.close();
     }

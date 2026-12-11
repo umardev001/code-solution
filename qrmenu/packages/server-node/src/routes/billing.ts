@@ -12,6 +12,7 @@ import {
   type SummaryReport,
 } from '@qrmenu/shared';
 import type { FastifyReply } from 'fastify';
+import { tryBackup } from '../backup.js';
 import type { Ctx } from '../context.js';
 import { emitBill, emitSession, emitTable } from '../emit.js';
 import { ApiError, notFound } from '../errors.js';
@@ -464,6 +465,8 @@ export const billingHandlers: HandlerMap = {
       })
       .immediate();
     ctx.printer.kick();
+    // spec Section 9: a backup at every day close (never makes the close fail)
+    if (!ctx.db.memory) tryBackup(ctx, 'day-close');
     return { day: toBusinessDay(ctx.db, getDayRow(ctx.db, row.id)!), print_job: jobOrNull(ctx, jobId) };
   },
 

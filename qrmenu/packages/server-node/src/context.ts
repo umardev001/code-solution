@@ -1,4 +1,5 @@
 import { LIMITS } from '@qrmenu/shared';
+import type { BackupState } from './backup.js';
 import type { Clock } from './clock.js';
 import type { ServerConfig } from './config.js';
 import type { DB } from './db.js';
@@ -29,4 +30,6 @@ export interface Ctx {
   uploadsDir: string;
   /** print queue worker (spec Section 12) */
   printer: PrintQueue;
+  /** automatic backup bookkeeping (Phase 3) */
+  backup: BackupState;
 }

@@ -20,6 +20,7 @@ import { Home } from './pages/staff/Home';
 const KitchenBoard = lazy(() => import('./pages/kitchen/KitchenBoard').then((m) => ({ default: m.KitchenBoard })));
 const WaiterScreen = lazy(() => import('./pages/waiter/WaiterScreen').then((m) => ({ default: m.WaiterScreen })));
 const CashierScreen = lazy(() => import('./pages/cashier/CashierScreen').then((m) => ({ default: m.CashierScreen })));
+const SetupWizard = lazy(() => import('./pages/staff/SetupWizard').then((m) => ({ default: m.SetupWizard })));
 const AdminLayout = lazy(() => import('./pages/admin/AdminLayout').then((m) => ({ default: m.AdminLayout })));
 
 function App() {
@@ -29,6 +30,7 @@ function App() {
       <Route path="/" element={<Home />} />
       <Route path="/t/:table" element={<CustomerMenu />} />
       <Route path="/login" element={<Login />} />
+      <Route path="/setup" element={<SetupWizard />} />
       <Route
         path="/kitchen"
         element={

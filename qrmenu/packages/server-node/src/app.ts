@@ -12,12 +12,14 @@ import fastifyStatic from '@fastify/static';
 import { WebSocketServer, type WebSocket } from 'ws';
 import type { IncomingMessage } from 'node:http';
 import type { z } from 'zod';
-import { API_PREFIX, can, DEVICE_ID_HEADER, ENDPOINTS, LIMITS, WS_PATH, type Endpoint, type Permission } from '@qrmenu/shared';
+import { API_PREFIX, BACKUP_MAX_BYTES, can, DEVICE_ID_HEADER, ENDPOINTS, LIMITS, WS_PATH, type Endpoint, type Permission } from '@qrmenu/shared';
 import { bearer, loadSecret, verifyToken, type CustomerTokenPayload, type StaffTokenPayload } from './auth.js';
+import { newBackupState, runAutoBackup, writeBackupFile } from './backup.js';
 import { Clock } from './clock.js';
 import { loadConfig, type ServerConfig } from './config.js';
 import { defaultLimits, type Ctx } from './context.js';
-import { openDatabase, type DB } from './db.js';
+import { migrate, openDatabase, schemaVersion, type DB } from './db.js';
+import { LATEST_SCHEMA_VERSION } from './migrations.js';
 import { ApiError } from './errors.js';
 import { Hub, type HubClient } from './hub.js';
 import { getUserRow, touchDevice } from './repo/misc.js';
@@ -28,6 +30,7 @@ import { billingHandlers } from './routes/billing.js';
 import { printingHandlers } from './routes/printing.js';
 import { publicHandlers } from './routes/public.js';
 import { runCallExpiry, staffHandlers } from './routes/staff.js';
+import { systemHandlers } from './routes/system.js';
 import { testHandlers } from './routes/test.js';
 import type { CustomerAuth, HandlerMap, StaffAuth } from './routes/types.js';
 import { ensureOwner } from './seed.js';
@@ -36,12 +39,13 @@ export { loadConfig, type ServerConfig } from './config.js';
 export { seedDemo, wipeData, DEFAULT_OWNER_PIN } from './seed.js';
 export type { Ctx } from './context.js';
 
-const HANDLERS: HandlerMap = { ...publicHandlers, ...staffHandlers, ...billingHandlers, ...printingHandlers, ...adminHandlers, ...testHandlers };
+const HANDLERS: HandlerMap = { ...publicHandlers, ...staffHandlers, ...billingHandlers, ...printingHandlers, ...adminHandlers, ...systemHandlers, ...testHandlers };
 
 export interface QrMenuServer {
   app: FastifyInstance;
   ctx: Ctx;
-  db: DB;
+  /** the live database (a restore swaps it: always read it from here or ctx.db) */
+  readonly db: DB;
   /** start listening; returns the port actually used */
   listen(): Promise<number>;
   close(): Promise<void>;
@@ -116,10 +120,22 @@ async function portIsFree(port: number, host: string): Promise<boolean> {
 
 export async function createServer(overrides: Partial<ServerConfig> & { inMemory?: boolean } = {}): Promise<QrMenuServer> {
   const config: ServerConfig = { ...loadConfig(), ...overrides };
-  const db = openDatabase(overrides.inMemory ? ':memory:' : config.dataDir);
+  const db = openDatabase(overrides.inMemory ? ':memory:' : config.dataDir, { migrate: false });
   const clock = new Clock();
   const uploadsDir = join(config.dataDir, 'uploads');
   mkdirSync(uploadsDir, { recursive: true });
+  // spec Section 9: an update installed over an old version backs up the data before migrating it
+  const oldVersion = schemaVersion(db);
+  if (!overrides.inMemory && oldVersion > 0 && oldVersion < LATEST_SCHEMA_VERSION) {
+    const b = writeBackupFile({ db, dataDir: config.dataDir, uploadsDir, now: clock.now(), appVersion: config.version }, 'before-update');
+    if (config.logger) console.warn(`[qrmenu] Database update ${oldVersion} -> ${LATEST_SCHEMA_VERSION}: backup ${b.name} made first.`);
+  }
+  try {
+    migrate(db);
+  } catch (e) {
+    db.close();
+    throw e;
+  }
   const ctx: Ctx = {
     db,
     clock,
@@ -131,6 +147,7 @@ export async function createServer(overrides: Partial<ServerConfig> & { inMemory
     port: typeof config.port === 'number' ? config.port : 80,
     uploadsDir,
     printer: undefined as unknown as PrintQueue,
+    backup: newBackupState(),
   };
   ctx.printer = new PrintQueue(ctx);
   if (ensureOwner(ctx) && config.logger) {
@@ -145,6 +162,10 @@ export async function createServer(overrides: Partial<ServerConfig> & { inMemory
 
   // raw image uploads (max 1 MB)
   app.addContentTypeParser(['image/jpeg', 'image/png', 'image/webp'], { parseAs: 'buffer', bodyLimit: LIMITS.imageMaxBytes }, (_req, body, done) => done(null, body));
+  // raw files (backup restore, max 512 MB)
+  app.addContentTypeParser(['application/octet-stream', 'application/zip', 'application/x-zip-compressed'], { parseAs: 'buffer', bodyLimit: BACKUP_MAX_BYTES }, (_req, body, done) =>
+    done(null, body),
+  );
 
   app.setErrorHandler((err, req, reply) => {
     if (err instanceof ApiError) {
@@ -169,7 +190,7 @@ export async function createServer(overrides: Partial<ServerConfig> & { inMemory
     app.route({
       method: ep.method,
       url: API_PREFIX + ep.path,
-      ...(ep.bodyKind === 'image' ? { bodyLimit: LIMITS.imageMaxBytes } : {}),
+      ...(ep.bodyKind === 'image' ? { bodyLimit: LIMITS.imageMaxBytes } : ep.bodyKind === 'file' ? { bodyLimit: BACKUP_MAX_BYTES } : {}),
       handler: async (req, reply) => {
         const { staff, customer } = authenticate(ctx, req, ep);
         const params = (req.params ?? {}) as Record<string, string>;
@@ -181,10 +202,15 @@ export async function createServer(overrides: Partial<ServerConfig> & { inMemory
         if (ep.bodyKind === 'image') {
           if (!Buffer.isBuffer(req.body)) throw new ApiError('UNSUPPORTED_MEDIA_TYPE', 'Send the image as image/jpeg, image/png or image/webp');
           body = req.body;
+        } else if (ep.bodyKind === 'file') {
+          if (!Buffer.isBuffer(req.body)) throw new ApiError('UNSUPPORTED_MEDIA_TYPE', 'Send the file as application/octet-stream');
+          body = req.body;
         } else if (ep.body) {
           body = parseWith(ep.body, req.body ?? {}, 'body');
         }
         const ip = req.ip;
+        // the Staff app's connect page (another origin) checks servers with /ping
+        if (ep.id === 'ping') reply.header('access-control-allow-origin', '*');
         const result = await handler({ ctx, req, reply, params, query, body, staff, customer, deviceId: deviceIdOf(req, ip), ip });
         if (reply.sent) return reply;
         reply.code(ep.status ?? 200);
@@ -194,7 +220,10 @@ export async function createServer(overrides: Partial<ServerConfig> & { inMemory
   }
 
   // spec Section 10: customer phone opens /ping -> "OK + server time"
-  app.get('/ping', async () => ({ ok: true, server_time: ctx.clock.now(), version: config.version, app: 'IronicXsoft QR Menu' }));
+  app.get('/ping', async (_req, reply) => {
+    reply.header('access-control-allow-origin', '*');
+    return { ok: true, server_time: ctx.clock.now(), version: config.version, app: 'IronicXsoft QR Menu' };
+  });
 
   // ---- static: uploaded photos (ETag + cache) ----
   await app.register(fastifyStatic, {
@@ -220,6 +249,11 @@ export async function createServer(overrides: Partial<ServerConfig> & { inMemory
         else reply.header('Cache-Control', 'no-cache');
       },
     });
+  }
+
+  // "/" itself: the static plugin answers a directory with 403 when index is off
+  if (config.webDir) {
+    app.get('/', (_req, reply) => reply.header('Cache-Control', 'no-cache').type('text/html; charset=utf-8').sendFile('index.html'));
   }
 
   app.setNotFoundHandler((req, reply) => {
@@ -252,6 +286,10 @@ export async function createServer(overrides: Partial<ServerConfig> & { inMemory
         app.log.error(e);
       }
     }, 30_000),
+    // spec Section 9: backup every 2 hours (checked every minute)
+    setInterval(() => {
+      if (!overrides.inMemory) runAutoBackup(ctx);
+    }, 60_000),
   ];
   for (const t of timers) t.unref();
   ctx.printer.start();
@@ -260,7 +298,9 @@ export async function createServer(overrides: Partial<ServerConfig> & { inMemory
   return {
     app,
     ctx,
-    db,
+    get db() {
+      return ctx.db;
+    },
     async listen() {
       let port: number;
       if (config.port === 'auto') {
@@ -281,11 +321,11 @@ export async function createServer(overrides: Partial<ServerConfig> & { inMemory
       wss.close();
       await app.close();
       try {
-        db.pragma('wal_checkpoint(TRUNCATE)');
+        ctx.db.pragma('wal_checkpoint(TRUNCATE)');
       } catch {
         /* in-memory */
       }
-      db.close();
+      ctx.db.close();
     },
   };
 }

@@ -2,6 +2,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 import type { Lang } from '@qrmenu/shared';
 import { enBilling, urBilling } from './i18n-billing';
+import { enSetup, urSetup } from './i18n-setup';
 
 const enBase = {
   'app.name': 'QR Menu',
@@ -252,11 +253,12 @@ const enBase = {
   'admin.unblock': "Unblock",
 };
 
-const en = { ...enBase, ...enBilling };
+const en = { ...enBase, ...enBilling, ...enSetup };
 type Key = keyof typeof en;
 
 const ur: Partial<Record<Key, string>> = {
   ...urBilling,
+  ...urSetup,
   'app.name': 'کیو آر مینو',
   'common.cancel': 'منسوخ',
   'common.save': 'محفوظ کریں',

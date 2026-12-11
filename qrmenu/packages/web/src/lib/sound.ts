@@ -1,5 +1,21 @@
-/** Beep made with Web Audio (no sound file to download) + vibration on phones. */
+/**
+ * Beep made with Web Audio (no sound file to download) + vibration on phones.
+ * Inside the Staff app (Android APK) the page talks to Android through window.QRMenuNative:
+ * real vibration, a system notification when the screen is off, and sound without a first tap.
+ */
 let ctx: AudioContext | null = null;
+
+interface NativeBridge {
+  vibrate(patternJson: string): void;
+  notify(title: string, body: string): void;
+  changeServer?(): void;
+  appVersion?(): string;
+}
+
+/** The Staff app's Android bridge, or null in a normal browser. */
+export function nativeApp(): NativeBridge | null {
+  return typeof window !== 'undefined' ? ((window as unknown as { QRMenuNative?: NativeBridge }).QRMenuNative ?? null) : null;
+}
 
 export function audioReady(): boolean {
   return !!ctx && ctx.state === 'running';
@@ -38,8 +54,24 @@ export function beep(kind: 'order' | 'call' | 'ready' = 'order'): void {
 
 export function vibrate(pattern: number | number[] = [200, 100, 200]): void {
   try {
-    navigator.vibrate?.(pattern);
+    const native = nativeApp();
+    if (native) native.vibrate(JSON.stringify(Array.isArray(pattern) ? pattern : [pattern]));
+    else navigator.vibrate?.(pattern);
   } catch {
     /* not supported */
   }
+}
+
+/** System notification (Staff app only: browsers allow it only on HTTPS). */
+export function notify(title: string, body: string): void {
+  try {
+    nativeApp()?.notify(title, body);
+  } catch {
+    /* not supported */
+  }
+}
+
+/** In the Staff app the WebView allows sound without a tap: switch it on by itself. */
+export async function autoUnlockAudio(): Promise<boolean> {
+  return nativeApp() ? unlockAudio() : audioReady();
 }

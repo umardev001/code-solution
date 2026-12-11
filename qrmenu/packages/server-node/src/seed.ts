@@ -118,7 +118,7 @@ export function seedDemo(ctx: Ctx, opts: { tables?: number } = {}): TestFixture 
     ctx.db
       .prepare(
         `UPDATE settings SET restaurant_name = ?, restaurant_name_ur = ?, address = ?, phone = ?, currency = 'Rs',
-           tax_rate_bp = 1600, service_charge_bp = 0, rounding = 100, wifi_ssid = ?, wifi_password = ?, wifi_type = 'WPA',
+           tax_rate_bp = 1600, service_charge_bp = 0, rounding = 100, wifi_ssid = ?, wifi_password = ?, wifi_type = 'WPA', setup_done = 1,
            updated_at = ? WHERE id = 1`,
       )
       .run('City Cafe & Grill', 'سٹی کیفے اینڈ گرل', 'Main Boulevard, Lahore', '0300-1234567', 'CityCafe-Guest', 'chai1234', now);
@@ -130,35 +130,7 @@ export function seedDemo(ctx: Ctx, opts: { tables?: number } = {}): TestFixture 
       fixture.users.push({ id, name: s.name, role: s.role, pin: s.pin });
     }
 
-    const catIns = ctx.db.prepare('INSERT INTO categories (id, name_en, name_ur, sort, active, created_at, updated_at) VALUES (?, ?, ?, ?, 1, ?, ?)');
-    const itemIns = ctx.db.prepare(
-      `INSERT INTO items (id, category_id, name_en, name_ur, desc_en, desc_ur, base_price, tags_json, available, sort, created_at, updated_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?, ?)`,
-    );
-    const varIns = ctx.db.prepare('INSERT INTO item_variants (id, item_id, name_en, name_ur, price, sort) VALUES (?, ?, ?, ?, ?, ?)');
-    const addIns = ctx.db.prepare('INSERT INTO item_addons (id, item_id, name_en, name_ur, price, max_qty, available) VALUES (?, ?, ?, ?, ?, ?, 1)');
-    DEMO_MENU.forEach((cat, ci) => {
-      const catId = ulid(ctx.clock.now());
-      catIns.run(catId, cat.en, cat.ur, (ci + 1) * 10, now, now);
-      fixture.categories.push({ id: catId, name_en: cat.en });
-      cat.items.forEach((it, ii) => {
-        const itemId = ulid(ctx.clock.now());
-        itemIns.run(itemId, catId, it.en, it.ur, it.desc_en ?? '', it.desc_ur ?? '', it.price, JSON.stringify(it.tags ?? []), (ii + 1) * 10, now, now);
-        const variant_ids: string[] = [];
-        const addon_ids: string[] = [];
-        (it.variants ?? []).forEach(([en, ur, price], vi) => {
-          const id = ulid(ctx.clock.now());
-          varIns.run(id, itemId, en, ur, price, vi);
-          variant_ids.push(id);
-        });
-        for (const [en, ur, price, max] of it.addons ?? []) {
-          const id = ulid(ctx.clock.now());
-          addIns.run(id, itemId, en, ur, price, max);
-          addon_ids.push(id);
-        }
-        fixture.items.push({ id: itemId, name_en: it.en, category_id: catId, base_price: it.price, variant_ids, addon_ids });
-      });
-    });
+    seedMenu(ctx, fixture);
 
     const tableIns = ctx.db.prepare('INSERT INTO tables (id, label, area, seats, qr_token, status, sort, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)');
     const count = opts.tables ?? 8;
@@ -171,5 +143,40 @@ export function seedDemo(ctx: Ctx, opts: { tables?: number } = {}): TestFixture 
     ctx.db.prepare('UPDATE settings SET menu_version = menu_version + 1').run();
   });
   run();
+  return fixture;
+}
+
+/** The demo menu (6 categories, 13 items). Also offered as a "sample menu" by the setup wizard. */
+export function seedMenu(ctx: Ctx, fixture: Pick<TestFixture, 'categories' | 'items'> = { categories: [], items: [] }): Pick<TestFixture, 'categories' | 'items'> {
+  const now = ctx.clock.now();
+  const catIns = ctx.db.prepare('INSERT INTO categories (id, name_en, name_ur, sort, active, created_at, updated_at) VALUES (?, ?, ?, ?, 1, ?, ?)');
+  const itemIns = ctx.db.prepare(
+    `INSERT INTO items (id, category_id, name_en, name_ur, desc_en, desc_ur, base_price, tags_json, available, sort, created_at, updated_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?, ?)`,
+  );
+  const varIns = ctx.db.prepare('INSERT INTO item_variants (id, item_id, name_en, name_ur, price, sort) VALUES (?, ?, ?, ?, ?, ?)');
+  const addIns = ctx.db.prepare('INSERT INTO item_addons (id, item_id, name_en, name_ur, price, max_qty, available) VALUES (?, ?, ?, ?, ?, ?, 1)');
+  DEMO_MENU.forEach((cat, ci) => {
+    const catId = ulid(ctx.clock.now());
+    catIns.run(catId, cat.en, cat.ur, (ci + 1) * 10, now, now);
+    fixture.categories.push({ id: catId, name_en: cat.en });
+    cat.items.forEach((it, ii) => {
+      const itemId = ulid(ctx.clock.now());
+      itemIns.run(itemId, catId, it.en, it.ur, it.desc_en ?? '', it.desc_ur ?? '', it.price, JSON.stringify(it.tags ?? []), (ii + 1) * 10, now, now);
+      const variant_ids: string[] = [];
+      const addon_ids: string[] = [];
+      (it.variants ?? []).forEach(([en, ur, price], vi) => {
+        const id = ulid(ctx.clock.now());
+        varIns.run(id, itemId, en, ur, price, vi);
+        variant_ids.push(id);
+      });
+      for (const [en, ur, price, max] of it.addons ?? []) {
+        const id = ulid(ctx.clock.now());
+        addIns.run(id, itemId, en, ur, price, max);
+        addon_ids.push(id);
+      }
+      fixture.items.push({ id: itemId, name_en: it.en, category_id: catId, base_price: it.price, variant_ids, addon_ids });
+    });
+  });
   return fixture;
 }

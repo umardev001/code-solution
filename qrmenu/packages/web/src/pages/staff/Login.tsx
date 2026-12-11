@@ -6,6 +6,7 @@ import { api, ApiError } from '../../lib/api';
 import { useAuth } from '../../lib/auth';
 import { errorText, useI18n, type TKey } from '../../lib/i18n';
 import { Button, cx, Icon, LangButton, Spinner } from '../../components/ui';
+import { useSetupRedirect } from '../../lib/setup';
 
 const ROLE_COLORS: Record<string, string> = {
   owner: 'bg-stone-900 text-white',
@@ -16,6 +17,7 @@ const ROLE_COLORS: Record<string, string> = {
 };
 
 export function Login() {
+  useSetupRedirect();
   const { t } = useI18n();
   const { login, session, logout } = useAuth();
   const nav = useNavigate();
