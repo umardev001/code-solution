@@ -76,7 +76,10 @@ object Money {
         val qr = absN.divideAndRemainder(absD)
         var q = qr[0]
         if (qr[1].shiftLeft(1) >= absD) q = q.add(BigInteger.ONE)
-        return (if (neg) q.negate() else q).longValueExact()
+        val r = if (neg) q.negate() else q
+        // not longValueExact(): Android has it only from API 31
+        if (r.bitLength() > 63) throw ArithmeticException("money value out of range")
+        return r.toLong()
     }
 
     fun percentOf(amount: Long, bp: Long): Long = mulDivRound(amount, bp, BP_100_PERCENT)

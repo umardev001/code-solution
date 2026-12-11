@@ -1,11 +1,12 @@
 /** Printers: LAN / USB / Bluetooth thermal printers, 58 or 80 mm, what each prints, category routing, test print. */
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { printerAddressProblem, type Category, type PrintJob, type Printer } from '@qrmenu/shared';
 import { api } from '../../lib/api';
 import { useToast } from '../../lib/hooks';
 import { errorText, useI18n, type TKey } from '../../lib/i18n';
 import { Button, Card, Empty, Field, Icon, Input, Select, Sheet, Toast, Toggle, cx } from '../../components/ui';
 import { PrinterChip } from '../cashier/QueueTab';
+import { nativeApp } from '../../lib/sound';
 import { Loading, PageTitle, useLoad, useToken } from './common';
 
 type Form = Pick<Printer, 'name' | 'connection' | 'address' | 'paper_width' | 'use_for' | 'active' | 'open_drawer'> & { id?: string; category_ids: string[] };
@@ -171,6 +172,7 @@ function PrinterSheet({ form, categories, onClose, onSave, onDelete }: { form: F
         <Field label={t('printer.address')} hint={problem ?? t(`printer.addr.${f.connection}` as TKey)}>
           <Input value={f.address} className={cx('font-num', problem && 'border-red-500')} onChange={(e) => set('address', e.target.value)} />
         </Field>
+        {f.connection === 'bluetooth' && <PairedPrinters current={f.address} onPick={(a) => set('address', a)} />}
         <div className="grid grid-cols-2 gap-3">
           <Field label={t('printer.paper')}>
             <Select value={f.paper_width} onChange={(e) => set('paper_width', Number(e.target.value) as 58 | 80)}>
@@ -213,5 +215,39 @@ function PrinterSheet({ form, categories, onClose, onSave, onDelete }: { form: F
         </div>
       </div>
     </Sheet>
+  );
+}
+
+/** On the Android server phone: pick a paired Bluetooth printer instead of typing its address. */
+function PairedPrinters({ current, onPick }: { current: string; onPick: (address: string) => void }) {
+  const { t } = useI18n();
+  const devices = useMemo(() => {
+    const read = nativeApp()?.bluetoothPrinters;
+    if (!read) return null;
+    try {
+      const list = JSON.parse(read()) as { name: string; address: string }[];
+      return Array.isArray(list) ? list : [];
+    } catch {
+      return [];
+    }
+  }, []);
+  if (devices === null) return null;
+  return (
+    <div className="rounded-xl bg-stone-50 p-3 ring-1 ring-stone-200">
+      <p className="mb-2 text-sm font-medium">{devices.length ? t('printer.paired') : t('printer.pairedNone')}</p>
+      <div className="flex flex-wrap gap-1.5">
+        {devices.map((d) => (
+          <button
+            key={d.address}
+            type="button"
+            onClick={() => onPick(d.address)}
+            className={cx('rounded-xl px-3 py-1.5 text-start text-sm ring-1', current.trim().toUpperCase() === d.address ? 'bg-brand-600 text-white ring-brand-600' : 'bg-white ring-stone-300')}
+          >
+            <span className="block font-medium">{d.name}</span>
+            <span className="font-num text-xs opacity-80">{d.address}</span>
+          </button>
+        ))}
+      </div>
+    </div>
   );
 }

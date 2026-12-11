@@ -19,3 +19,5 @@ dependencyResolutionManagement {
 rootProject.name = "qrmenu-android-host"
 include(":server", ":jvm")
 if (providers.gradleProperty("jvmOnly").orNull != "true") include(":app")
+// local compile check of the app code without the Android SDK (see appcheck/build.gradle.kts)
+if (providers.gradleProperty("appCheck").orNull == "true") include(":appcheck")

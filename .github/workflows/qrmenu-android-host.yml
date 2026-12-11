@@ -1,0 +1,190 @@
+# IronicXsoft QR Menu: Version A host app for Android (spec Sections 8 and 14, Phase 4).
+#   1. jvm       the Kotlin server on a PC JVM: unit tests + every test in tests/api-contract
+#   2. apk       the signed debug APK (web UI and fonts in the assets, SQLite for every ABI)
+#   3. emulator  the APK on an Android 14 emulator: every test in tests/api-contract again
+# Runs when the host app, the shared contract, the web UI or the tests change, or by hand:
+# Actions > "QR Menu - Android host app" > Run workflow.
+# Download: open the finished run > Artifacts > IronicXsoft-QRMenu-Server-APK (a zip with the .apk).
+# Signed with the fixed debug key in packages/android-host/app/debug.keystore, so every new APK
+# installs over the old one and keeps the restaurant's data.
+name: QR Menu - Android host app
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'qrmenu/packages/android-host/**'
+      - 'qrmenu/packages/shared/**'
+      - 'qrmenu/packages/web/**'
+      - 'qrmenu/packages/server-node/**'
+      - 'qrmenu/tests/api-contract/**'
+      - '.github/workflows/qrmenu-android-host.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: qrmenu-android-host-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  jvm:
+    name: Kotlin server on the JVM
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: qrmenu
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: qrmenu/package-lock.json
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - name: Install
+        run: npm ci
+
+      - name: Build the shared contract
+        run: npm run build -w @qrmenu/shared
+
+      - name: Kotlin resources match the TypeScript contract
+        run: npx tsx packages/android-host/scripts/export-resources.ts --check
+
+      - name: Kotlin unit tests + PC runner
+        working-directory: qrmenu/packages/android-host
+        run: ./gradlew -PjvmOnly=true :jvm:test :jvm:installDist --no-daemon --stacktrace
+
+      - name: Start the Kotlin server with the test API
+        run: |
+          mkdir -p /tmp/qrhost
+          QRMENU_DATA_DIR=/tmp/qrhost/data QRMENU_PORT=8097 QRMENU_HOST=127.0.0.1 QRMENU_TEST_API=1 \
+          QRMENU_FONTS_DIR="$PWD/packages/server-node/assets/fonts" \
+            nohup packages/android-host/jvm/build/install/qrmenu-host/bin/qrmenu-host > /tmp/qrhost/server.log 2>&1 &
+          for i in $(seq 1 60); do curl -fsS http://127.0.0.1:8097/ping && break; sleep 1; done
+          curl -fsS http://127.0.0.1:8097/ping
+
+      - name: tests/api-contract against the Kotlin server
+        working-directory: qrmenu/tests/api-contract
+        env:
+          API_BASE_URL: http://127.0.0.1:8097
+        run: npx vitest run
+
+      - name: A backup from the Kotlin server restores on the PC server
+        env:
+          HOST_URL: http://127.0.0.1:8097
+        run: npx tsx packages/android-host/scripts/cross-backup-check.ts
+
+      - name: Server log
+        if: always()
+        run: tail -n 200 /tmp/qrhost/server.log || true
+
+  apk:
+    name: Signed debug APK
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: qrmenu/package-lock.json
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - name: Build the web UI (goes into the APK assets)
+        working-directory: qrmenu
+        run: |
+          npm ci
+          npm run build -w @qrmenu/shared
+          npm run build -w @qrmenu/web
+
+      - name: Android SDK platform
+        run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "platforms;android-36" > /dev/null || true
+
+      - name: Build the signed debug APK
+        working-directory: qrmenu/packages/android-host
+        run: ./gradlew :app:assembleDebug --no-daemon --stacktrace
+
+      - name: Name and check the APK
+        working-directory: qrmenu/packages/android-host
+        run: |
+          v=$(grep '^appVersionName=' gradle.properties | cut -d= -f2)
+          mkdir -p out
+          cp app/build/outputs/apk/debug/app-debug.apk "out/IronicXsoft-QRMenu-Server-$v.apk"
+          ls -la out
+          signer=$(ls "$ANDROID_HOME"/build-tools/*/apksigner | sort -V | tail -1)
+          "$signer" verify --print-certs out/*.apk | head -3
+          echo "--- inside the APK:"
+          unzip -l out/*.apk | grep -E "libsqlitejdbc\.so|assets/web/index\.html|assets/fonts/" | awk '{print $1, $4}'
+          test "$(unzip -l out/*.apk | grep -c 'libsqlitejdbc\.so')" -eq 4
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: IronicXsoft-QRMenu-Server-APK
+          path: qrmenu/packages/android-host/out/*.apk
+          if-no-files-found: error
+          retention-days: 30
+
+  emulator:
+    name: Contract tests on an Android emulator
+    needs: apk
+    runs-on: ubuntu-latest
+    timeout-minutes: 50
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: qrmenu/package-lock.json
+
+      - name: Install the tests
+        working-directory: qrmenu
+        run: |
+          npm ci
+          npm run build -w @qrmenu/shared
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: IronicXsoft-QRMenu-Server-APK
+          path: apk
+
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      - name: Run the APK on Android 14 and test it
+        uses: reactivecircus/android-emulator-runner@v2
+        env:
+          OUT_DIR: ${{ github.workspace }}/device-test
+        with:
+          api-level: 34
+          arch: x86_64
+          target: google_apis
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
+          script: bash qrmenu/packages/android-host/scripts/device-contract.sh "$(ls apk/*.apk | head -1)"
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: emulator-test-results
+          path: device-test/
+          if-no-files-found: ignore
+          retention-days: 14

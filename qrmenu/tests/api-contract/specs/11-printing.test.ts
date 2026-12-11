@@ -15,7 +15,7 @@ import {
   type SlipDoc,
 } from '@qrmenu/shared';
 import { del, expectError, expectOk, expectSchema, Fixture, get, line, openWs, patch, post, put, reset } from '../lib/api';
-import { deadPort, parseEscPos, PrinterSink } from '../lib/printer-sink';
+import { deadPort, parseEscPos, PrinterSink, SINK_HOST } from '../lib/printer-sink';
 
 let fx: Fixture;
 const sinks: PrinterSink[] = [];
@@ -150,7 +150,7 @@ describe('KOT routing (drinks to bar, food to kitchen)', () => {
 describe('print queue: printer off, paper out, retry', () => {
   it('printer off: job waits, cashier gets printer.status, prints by itself when the printer is back', async () => {
     const port = await deadPort();
-    const p = await addPrinter({ name: 'Kitchen', connection: 'lan', address: `127.0.0.1:${port}`, use_for: 'kitchen' });
+    const p = await addPrinter({ name: 'Kitchen', connection: 'lan', address: `${SINK_HOST}:${port}`, use_for: 'kitchen' });
     const cashierWs = await openWs({ token: await fx.token('cashier') });
     const kitchenWs = await openWs({ token: await fx.token('kitchen') });
     await cashierWs.waitFor((m) => m.type === 'hello');
@@ -195,7 +195,7 @@ describe('print queue: printer off, paper out, retry', () => {
   });
 
   it('a waiting job can be cancelled; a printed one cannot', async () => {
-    const p = await addPrinter({ name: 'Off', connection: 'lan', address: `127.0.0.1:${await deadPort()}`, use_for: 'all' });
+    const p = await addPrinter({ name: 'Off', connection: 'lan', address: `${SINK_HOST}:${await deadPort()}`, use_for: 'all' });
     const test = (await post(`/admin/printers/${p.id}/test`, undefined, { token: await fx.token('owner') })).body.job;
     const c = await post(`/print-jobs/${test.id}/cancel`, undefined, { token: await fx.token('cashier') });
     expectOk(c);

@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- three QR finder squares + a few modules -->
+    <path android:fillColor="#FFFFFF" android:pathData="M30,30h20v20h-20z M34,34v12h12v-12z" android:fillType="evenOdd" />
+    <path android:fillColor="#FFFFFF" android:pathData="M38,38h4v4h-4z" />
+    <path android:fillColor="#FFFFFF" android:pathData="M58,30h20v20h-20z M62,34v12h12v-12z" android:fillType="evenOdd" />
+    <path android:fillColor="#FFFFFF" android:pathData="M66,38h4v4h-4z" />
+    <path android:fillColor="#FFFFFF" android:pathData="M30,58h20v20h-20z M34,62v12h12v-12z" android:fillType="evenOdd" />
+    <path android:fillColor="#FFFFFF" android:pathData="M38,66h4v4h-4z" />
+    <path android:fillColor="#FFFFFF" android:pathData="M58,58h6v6h-6z M70,58h8v6h-8z M58,70h8v8h-8z M70,68h8v10h-8z" />
+</vector>
