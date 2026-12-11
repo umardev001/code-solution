@@ -1,4 +1,5 @@
 /** Helpers that load fresh data and push WebSocket events after a transaction commits. */
+import type { HostStatus } from '@qrmenu/shared';
 import type { Ctx } from './context.js';
 import { getOrder, toPublicOrder } from './repo/orders.js';
 import { getTable, getSessionRow, toSession } from './repo/tables.js';
@@ -38,6 +39,15 @@ export function emitMenu(ctx: Ctx, reason: 'availability' | 'menu' | 'settings',
 export function emitPrinter(ctx: Ctx, printerId: string): void {
   const row = getPrinterRow(ctx.db, printerId);
   if (row) ctx.hub.emit('printer.status', toPrinter(ctx.db, row));
+}
+
+/** Android host: battery / IP of the server phone (spec Section 8). Only real changes are sent. */
+export function emitHostStatus(ctx: Ctx, status: HostStatus): void {
+  const old = ctx.hostStatus;
+  ctx.hostStatus = status;
+  const same = (a: HostStatus, b: HostStatus) => JSON.stringify({ ...a, updated_at: 0 }) === JSON.stringify({ ...b, updated_at: 0 });
+  if (old && same(old, status)) return;
+  ctx.hub.emit('host.status', status);
 }
 
 export function emitBill(ctx: Ctx, billId: string): void {

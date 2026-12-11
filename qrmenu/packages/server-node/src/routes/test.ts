@@ -3,6 +3,7 @@ import { rmSync } from 'node:fs';
 import { backupsDir, newBackupState } from '../backup.js';
 import { defaultLimits } from '../context.js';
 import { DEFAULT_PRINT_RETRY_MS } from '../print/queue.js';
+import { emitHostStatus } from '../emit.js';
 import { ensureOwner, seedDemo, wipeData } from '../seed.js';
 import type { HandlerMap } from './types.js';
 
@@ -12,6 +13,7 @@ export const testHandlers: HandlerMap = {
     wipeData(ctx);
     rmSync(backupsDir(ctx.config.dataDir), { recursive: true, force: true });
     ctx.backup = newBackupState();
+    ctx.hostStatus = null;
     ctx.limits = { ...defaultLimits() };
     if (body.limits?.order_interval_ms !== undefined) ctx.limits.orderIntervalMs = body.limits.order_interval_ms;
     if (body.limits?.calls_per_hour !== undefined) ctx.limits.callsPerHour = body.limits.calls_per_hour;
@@ -26,6 +28,22 @@ export const testHandlers: HandlerMap = {
       return { users: [{ id: owner.id, name: owner.name, role: 'owner', pin: '1234' }], tables: [], categories: [], items: [] };
     }
     return seedDemo(ctx);
+  },
+  testHostStatus: ({ ctx, body }) => {
+    const b = body;
+    const status = {
+      platform: b.platform,
+      battery_pct: b.battery_pct,
+      charging: b.charging,
+      battery_low: b.battery_low,
+      ip_addresses: b.ip_addresses,
+      ip_changed: b.ip_changed,
+      previous_ip: b.previous_ip,
+      wifi_connected: b.wifi_connected,
+      updated_at: ctx.clock.now(),
+    };
+    emitHostStatus(ctx, status);
+    return status;
   },
   testClock: ({ ctx, body }) => ({ server_time: ctx.clock.advance(body.advance_ms) }),
 };

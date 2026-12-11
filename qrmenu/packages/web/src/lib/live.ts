@@ -4,7 +4,8 @@
  * missed (GET /orders?since=...), so no order is lost when the WiFi drops.
  */
 import { useEffect, useRef, useState } from 'react';
-import type { ServerEvent } from '@qrmenu/shared';
+import type { HostStatus, ServerEvent } from '@qrmenu/shared';
+import { setHostStatus } from './hostStatus';
 
 export type LiveStatus = 'connecting' | 'online' | 'offline';
 
@@ -59,6 +60,10 @@ export function useLive({ query, onEvent, onResync, onError }: LiveOptions): Liv
           return;
         }
         if (m.type === 'pong') return;
+        if (m.type === 'host.status') {
+          setHostStatus((m as unknown as { data: HostStatus }).data);
+          return;
+        }
         if (typeof m.at === 'number') lastAt = Math.max(lastAt, m.at);
         handlers.current.onEvent(m as unknown as ServerEvent);
       };

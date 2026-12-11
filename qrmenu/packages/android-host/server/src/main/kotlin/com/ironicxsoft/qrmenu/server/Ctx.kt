@@ -119,6 +119,8 @@ class Ctx(
     val uploadsDir = File(config.dataDir, "uploads")
     lateinit var printer: PrintQueue
     var backup = BackupState()
+    /** Android host: the phone's battery and network (host.status), null on the PC runner */
+    @Volatile var hostStatus: Map<String, Any?>? = null
 }
 
 /** In-memory backup bookkeeping of one running server. */

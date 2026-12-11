@@ -591,6 +591,23 @@ export const UserResponseSchema = z.object({ user: UserSchema });
 
 export const SettingsResponseSchema = z.object({ settings: SettingsSchema });
 
+/** The server phone of the Android host (Version A): battery and network, for the staff-screen warnings (spec Section 8). */
+export const HostStatusSchema = z.object({
+  platform: z.string(),
+  /** 0-100, null when unknown */
+  battery_pct: z.number().int().min(0).max(100).nullable(),
+  charging: z.boolean(),
+  /** below 20% and not charging: every staff screen shows a warning */
+  battery_low: z.boolean(),
+  ip_addresses: z.array(z.string()),
+  /** the LAN IP changed since the server started: printed QR cards point to the old one */
+  ip_changed: z.boolean(),
+  previous_ip: z.string().nullable(),
+  wifi_connected: z.boolean(),
+  updated_at: EpochMs,
+});
+export type HostStatus = z.infer<typeof HostStatusSchema>;
+
 export const SystemInfoResponseSchema = z.object({
   app: z.string(),
   version: z.string(),
@@ -603,6 +620,8 @@ export const SystemInfoResponseSchema = z.object({
   license: z.object({ status: z.string(), edition: z.string() }),
   devices: z.array(DeviceSchema),
   ws_clients: z.number().int(),
+  /** only on the Android host */
+  host: HostStatusSchema.nullable().optional(),
 });
 
 export const DevicesResponseSchema = z.object({ devices: z.array(DeviceSchema) });
@@ -628,6 +647,7 @@ export const TestResetBodySchema = z
       .optional(),
   })
   .strict();
+export const TestHostStatusBodySchema = HostStatusSchema.omit({ updated_at: true }).strict();
 export const TestClockBodySchema = z.object({ advance_ms: z.number().int().min(0) }).strict();
 
 // =====================================================================

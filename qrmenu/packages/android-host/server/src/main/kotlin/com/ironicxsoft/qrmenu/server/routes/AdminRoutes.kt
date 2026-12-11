@@ -493,8 +493,7 @@ object AdminRoutes {
                 "devices" to devices,
                 "ws_clients" to ctx.hub.clients.size.toLong(),
             )
-            val dev = ctx.platform.deviceStatus()
-            if (dev.isNotEmpty()) info["host_device"] = dev
+            info["host"] = ctx.hostStatus
             info
         },
     )

@@ -159,6 +159,7 @@ export async function createServer(overrides: Partial<ServerConfig> & { inMemory
     uploadsDir,
     printer: undefined as unknown as PrintQueue,
     backup: newBackupState(),
+    hostStatus: null,
   };
   ctx.printer = new PrintQueue(ctx);
   if (ensureOwner(ctx) && config.logger) {
@@ -404,4 +405,6 @@ function onWsConnection(ctx: Ctx, ws: WebSocket, req: IncomingMessage, url: URL)
     session_id: client.sessionId,
     channels: [...client.channels],
   });
+  // the Android host tells staff screens about its battery / IP at once
+  if (ctx.hostStatus && client.kind === 'staff') send({ type: 'host.status', seq: ctx.hub.currentSeq, at: ctx.clock.now(), data: ctx.hostStatus });
 }

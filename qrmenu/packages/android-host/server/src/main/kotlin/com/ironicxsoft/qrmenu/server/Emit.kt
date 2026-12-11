@@ -50,4 +50,15 @@ object Emit {
     fun bill(ctx: Ctx, billId: String) {
         Bills.getBill(ctx.db, billId)?.let { ctx.hub.emit("bill.updated", it) }
     }
+
+    /**
+     * Android host: battery / IP of the server phone (spec Section 8). Sent to every staff
+     * screen when something other than the time changed.
+     */
+    fun hostStatus(ctx: Ctx, status: Map<String, Any?>) {
+        val old = ctx.hostStatus
+        ctx.hostStatus = status
+        if (old != null && old.filterKeys { it != "updated_at" } == status.filterKeys { it != "updated_at" }) return
+        ctx.hub.emit("host.status", status)
+    }
 }

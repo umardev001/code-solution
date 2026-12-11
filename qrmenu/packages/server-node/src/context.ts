@@ -1,3 +1,4 @@
+import type { HostStatus } from '@qrmenu/shared';
 import { LIMITS } from '@qrmenu/shared';
 import type { BackupState } from './backup.js';
 import type { Clock } from './clock.js';
@@ -32,4 +33,6 @@ export interface Ctx {
   printer: PrintQueue;
   /** automatic backup bookkeeping (Phase 3) */
   backup: BackupState;
+  /** Android host only: the server phone's battery / network (host.status). Null on the PC. */
+  hostStatus: HostStatus | null;
 }

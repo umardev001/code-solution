@@ -221,6 +221,13 @@
   "printer.status": [
    "owner",
    "cashier"
+  ],
+  "host.status": [
+   "owner",
+   "manager",
+   "cashier",
+   "waiter",
+   "kitchen"
   ]
  },
  "statusTransitions": {
@@ -3194,6 +3201,74 @@
       "additionalProperties": false
      }
     },
+    "additionalProperties": false
+   }
+  },
+  {
+   "id": "testHostStatus",
+   "method": "POST",
+   "path": "/__test__/host-status",
+   "auth": "none",
+   "permissions": [],
+   "bodyKind": "json",
+   "responseKind": "json",
+   "csv": false,
+   "status": 200,
+   "testOnly": true,
+   "query": null,
+   "body": {
+    "type": "object",
+    "properties": {
+     "platform": {
+      "type": "string"
+     },
+     "battery_pct": {
+      "anyOf": [
+       {
+        "type": "integer",
+        "minimum": 0,
+        "maximum": 100
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "charging": {
+      "type": "boolean"
+     },
+     "battery_low": {
+      "type": "boolean"
+     },
+     "ip_addresses": {
+      "type": "array",
+      "items": {
+       "type": "string"
+      }
+     },
+     "ip_changed": {
+      "type": "boolean"
+     },
+     "previous_ip": {
+      "type": [
+       "string",
+       "null"
+      ]
+     },
+     "wifi_connected": {
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "platform",
+     "battery_pct",
+     "charging",
+     "battery_low",
+     "ip_addresses",
+     "ip_changed",
+     "previous_ip",
+     "wifi_connected"
+    ],
     "additionalProperties": false
    }
   },

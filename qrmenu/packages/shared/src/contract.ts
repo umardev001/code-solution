@@ -176,6 +176,7 @@ export const ENDPOINTS = [
 
   // ---- test only ----
   { id: 'testReset', method: 'POST', path: '/__test__/reset', auth: 'none', who: 'Test runner', summary: 'Wipe database and load a fixed fixture', body: S.TestResetBodySchema, response: TestResetResponseSchema, phase: 1, testOnly: true },
+  { id: 'testHostStatus', method: 'POST', path: '/__test__/host-status', auth: 'none', who: 'Test runner', summary: 'Pretend to be the Android host reporting battery / IP (host.status)', body: S.TestHostStatusBodySchema, response: S.HostStatusSchema, phase: 4, testOnly: true },
   { id: 'testClock', method: 'POST', path: '/__test__/clock', auth: 'none', who: 'Test runner', summary: 'Move the server clock forward', body: S.TestClockBodySchema, response: z.object({ server_time: S.EpochMs }), phase: 1, testOnly: true },
 ] as const satisfies readonly Endpoint[];
 

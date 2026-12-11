@@ -434,6 +434,7 @@ export const adminHandlers: HandlerMap = {
       license: { status: 'trial', edition: 'Pro' },
       devices,
       ws_clients: ctx.hub.clients.size,
+      host: ctx.hostStatus,
     };
   },
 };

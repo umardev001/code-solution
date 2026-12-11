@@ -12,6 +12,8 @@ import com.ironicxsoft.qrmenu.server.core.Ids
 import com.ironicxsoft.qrmenu.server.core.Limits
 import com.ironicxsoft.qrmenu.server.core.asList
 import com.ironicxsoft.qrmenu.server.core.asMap
+import com.ironicxsoft.qrmenu.server.core.bool
+import com.ironicxsoft.qrmenu.server.core.list
 import com.ironicxsoft.qrmenu.server.core.long
 import com.ironicxsoft.qrmenu.server.core.longOrNull
 import com.ironicxsoft.qrmenu.server.core.map
@@ -120,6 +122,7 @@ object SystemRoutes {
             Seed.wipeData(ctx)
             Backup.backupsDir(ctx.config.dataDir).deleteRecursively()
             ctx.backup = BackupState()
+            ctx.hostStatus = null
             ctx.limits = RuntimeLimits()
             val limits = body.map("limits")
             limits.longOrNull("order_interval_ms")?.let { ctx.limits.orderIntervalMs = it }
@@ -143,6 +146,22 @@ object SystemRoutes {
             }
         },
 
+        "testHostStatus" to { a ->
+            val b = a.b
+            val status = obj(
+                "platform" to b.str("platform"),
+                "battery_pct" to b.longOrNull("battery_pct"),
+                "charging" to b.bool("charging"),
+                "battery_low" to b.bool("battery_low"),
+                "ip_addresses" to b.list("ip_addresses").map { it.toString() },
+                "ip_changed" to b.bool("ip_changed"),
+                "previous_ip" to b.strOrNull("previous_ip"),
+                "wifi_connected" to b.bool("wifi_connected"),
+                "updated_at" to a.ctx.clock.now(),
+            )
+            Emit.hostStatus(a.ctx, status)
+            status
+        },
         "testClock" to { a -> obj("server_time" to a.ctx.clock.advance(a.b.long("advance_ms"))) },
     )
 

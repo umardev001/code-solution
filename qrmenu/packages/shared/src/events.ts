@@ -11,7 +11,7 @@
  * On reconnect (every 2-5 s), staff screens call `GET /orders?since=<last at>` to catch up.
  */
 import type { Role } from './permissions.js';
-import type { Bill, Call, Order, Printer, PublicOrder, Session, Table } from './schemas.js';
+import type { Bill, Call, HostStatus, Order, Printer, PublicOrder, Session, Table } from './schemas.js';
 
 export const EVENT_TYPES = [
   'order.created',
@@ -24,6 +24,7 @@ export const EVENT_TYPES = [
   'bill.updated',
   'menu.updated',
   'printer.status',
+  'host.status',
 ] as const;
 export type EventType = (typeof EVENT_TYPES)[number];
 
@@ -39,6 +40,7 @@ export const EVENT_ROLES: Record<EventType, readonly Role[]> = {
   'bill.updated': ['owner', 'manager', 'cashier', 'waiter'],
   'menu.updated': ['owner', 'manager', 'cashier', 'waiter', 'kitchen'],
   'printer.status': ['owner', 'cashier'],
+  'host.status': ['owner', 'manager', 'cashier', 'waiter', 'kitchen'],
 };
 
 export const channelForRole = (role: Role) => `role:${role}`;
@@ -64,6 +66,11 @@ export interface EventDataMap {
   'menu.updated': MenuUpdatedData;
   /** printer went offline / came back / queue changed (cashier alert) */
   'printer.status': Printer;
+  /**
+   * Android host only (Version A, spec Section 8): the server phone's battery and IP.
+   * Sent when it changes and right after "hello" to every staff screen; the PC server never sends it.
+   */
+  'host.status': HostStatus;
 }
 
 export interface ServerEvent<T extends EventType = EventType> {

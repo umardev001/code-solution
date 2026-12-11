@@ -1,5 +1,6 @@
 /** Authenticated downloads: CSV reports and slip preview images (they need the staff token). */
 import { API, ApiError, deviceId } from './api';
+import { nativeApp } from './sound';
 
 export async function fetchBlob(path: string, token: string, onHeaders?: (h: Headers) => void): Promise<Blob> {
   let res: Response;
@@ -30,6 +31,13 @@ export async function downloadFile(path: string, token: string, filename?: strin
     filename ??= /filename="([^"]+)"/.exec(h.get('content-disposition') ?? '')?.[1];
   });
   filename ??= 'download';
+  // inside the Android host app a WebView cannot save blob: links, so Android saves the file
+  const native = nativeApp();
+  if (native?.saveFile) {
+    const base64 = await blobToBase64(blob);
+    native.saveFile(filename, blob.type || 'application/octet-stream', base64);
+    return filename;
+  }
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
   a.href = url;
@@ -39,4 +47,13 @@ export async function downloadFile(path: string, token: string, filename?: strin
   a.remove();
   setTimeout(() => URL.revokeObjectURL(url), 10_000);
   return filename;
+}
+
+function blobToBase64(blob: Blob): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const r = new FileReader();
+    r.onload = () => resolve(String(r.result).replace(/^data:[^,]*,/, ''));
+    r.onerror = () => reject(r.error);
+    r.readAsDataURL(blob);
+  });
 }

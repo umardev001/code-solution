@@ -24127,6 +24127,74 @@
                       "type": "integer",
                       "minimum": -9007199254740991,
                       "maximum": 9007199254740991
+                    },
+                    "host": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "properties": {
+                            "platform": {
+                              "type": "string"
+                            },
+                            "battery_pct": {
+                              "anyOf": [
+                                {
+                                  "type": "integer",
+                                  "minimum": 0,
+                                  "maximum": 100
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "charging": {
+                              "type": "boolean"
+                            },
+                            "battery_low": {
+                              "type": "boolean"
+                            },
+                            "ip_addresses": {
+                              "type": "array",
+                              "items": {
+                                "type": "string"
+                              }
+                            },
+                            "ip_changed": {
+                              "type": "boolean"
+                            },
+                            "previous_ip": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            },
+                            "wifi_connected": {
+                              "type": "boolean"
+                            },
+                            "updated_at": {
+                              "type": "integer",
+                              "minimum": 0,
+                              "maximum": 9007199254740991
+                            }
+                          },
+                          "required": [
+                            "platform",
+                            "battery_pct",
+                            "charging",
+                            "battery_low",
+                            "ip_addresses",
+                            "ip_changed",
+                            "previous_ip",
+                            "wifi_connected",
+                            "updated_at"
+                          ],
+                          "additionalProperties": false
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
                     }
                   },
                   "required": [
@@ -24375,6 +24443,159 @@
                     "additionalProperties": false
                   }
                 },
+                "additionalProperties": false
+              }
+            }
+          }
+        }
+      }
+    },
+    "/__test__/host-status": {
+      "post": {
+        "operationId": "testHostStatus",
+        "summary": "Pretend to be the Android host reporting battery / IP (host.status)",
+        "description": "Who: Test runner. Phase 4. TEST ONLY (QRMENU_TEST_API=1).",
+        "x-auth": "none",
+        "x-permission": null,
+        "x-roles": [],
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "platform": {
+                      "type": "string"
+                    },
+                    "battery_pct": {
+                      "anyOf": [
+                        {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 100
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "charging": {
+                      "type": "boolean"
+                    },
+                    "battery_low": {
+                      "type": "boolean"
+                    },
+                    "ip_addresses": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    },
+                    "ip_changed": {
+                      "type": "boolean"
+                    },
+                    "previous_ip": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "wifi_connected": {
+                      "type": "boolean"
+                    },
+                    "updated_at": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 9007199254740991
+                    }
+                  },
+                  "required": [
+                    "platform",
+                    "battery_pct",
+                    "charging",
+                    "battery_low",
+                    "ip_addresses",
+                    "ip_changed",
+                    "previous_ip",
+                    "wifi_connected",
+                    "updated_at"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "platform": {
+                    "type": "string"
+                  },
+                  "battery_pct": {
+                    "anyOf": [
+                      {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 100
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "charging": {
+                    "type": "boolean"
+                  },
+                  "battery_low": {
+                    "type": "boolean"
+                  },
+                  "ip_addresses": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  },
+                  "ip_changed": {
+                    "type": "boolean"
+                  },
+                  "previous_ip": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "wifi_connected": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "platform",
+                  "battery_pct",
+                  "charging",
+                  "battery_low",
+                  "ip_addresses",
+                  "ip_changed",
+                  "previous_ip",
+                  "wifi_connected"
+                ],
                 "additionalProperties": false
               }
             }

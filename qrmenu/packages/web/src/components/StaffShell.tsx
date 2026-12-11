@@ -2,6 +2,7 @@
 import type { ReactNode } from 'react';
 import { Link, useLocation } from 'react-router';
 import { useAuth } from '../lib/auth';
+import { useHostStatus } from '../lib/hostStatus';
 import { useI18n, type TKey } from '../lib/i18n';
 import type { LiveStatus } from '../lib/live';
 import { nativeApp } from '../lib/sound';
@@ -54,7 +55,27 @@ export function StaffShell({ title, live, actions, children, dark, nav }: { titl
           )}
         </div>
       </header>
+      <HostWarning />
       <div className="flex-1">{children}</div>
+    </div>
+  );
+}
+
+/** Android host: the server phone's battery is low or its IP changed (spec Section 8). */
+function HostWarning() {
+  const host = useHostStatus();
+  const { t } = useI18n();
+  if (!host) return null;
+  const lines: string[] = [];
+  if (host.battery_low) lines.push(t('host.batteryLow', { pct: String(host.battery_pct ?? '?') }));
+  if (host.ip_changed) lines.push(t('host.ipChanged', { ip: host.ip_addresses[0] ?? '?', old: host.previous_ip ?? '?' }));
+  if (!host.wifi_connected) lines.push(t('host.noWifi'));
+  if (lines.length === 0) return null;
+  return (
+    <div role="alert" className="no-print sticky top-[52px] z-20 bg-red-600 px-4 py-2 text-sm font-semibold text-white shadow">
+      {lines.map((l) => (
+        <p key={l}>⚠ {l}</p>
+      ))}
     </div>
   );
 }

@@ -10,6 +10,8 @@ interface NativeBridge {
   notify(title: string, body: string): void;
   changeServer?(): void;
   appVersion?(): string;
+  /** Android host app: save a downloaded file (backup, CSV) and offer to share it; returns where it went */
+  saveFile?(name: string, mime: string, base64: string): string;
 }
 
 /** The Staff app's Android bridge, or null in a normal browser. */

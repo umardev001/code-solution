@@ -70,6 +70,10 @@ export const enSetup = {
   'backup.anotherDevice': 'New PC or phone? Install QR Menu there, then use "Restore from file" with a downloaded backup.',
 
   'staffapp.changeServer': 'Change server',
+  'host.batteryLow': 'Server phone battery is {pct}%. Put it on the charger now, or orders will stop.',
+  'host.ipChanged': 'Server phone IP changed to {ip} (was {old}). Printed QR cards use the old IP: fix the IP in the router (Section 10) or print new QR cards.',
+  'host.noWifi': 'The server phone is not on WiFi. Phones cannot reach it.',
+  'host.saved': 'Saved: {name}',
 };
 
 export const urSetup: Partial<Record<keyof typeof enSetup, string>> = {
@@ -143,4 +147,8 @@ export const urSetup: Partial<Record<keyof typeof enSetup, string>> = {
   'backup.anotherDevice': 'نیا پی سی یا فون؟ وہاں کیو آر مینو انسٹال کریں، پھر ڈاؤن لوڈ کیا ہوا بیک اپ "فائل سے ری اسٹور" سے لگائیں۔',
 
   'staffapp.changeServer': 'سرور بدلیں',
+  'host.batteryLow': 'سرور فون کی بیٹری {pct}% ہے۔ ابھی چارجر لگائیں ورنہ آرڈر رک جائیں گے۔',
+  'host.ipChanged': 'سرور فون کا آئی پی {ip} ہو گیا ہے (پہلے {old} تھا)۔ چھپے ہوئے کیو آر کارڈ پرانے آئی پی پر ہیں: راؤٹر میں آئی پی فکس کریں یا نئے کیو آر کارڈ چھاپیں۔',
+  'host.noWifi': 'سرور فون وائی فائی پر نہیں ہے۔ فون اس تک نہیں پہنچ سکتے۔',
+  'host.saved': 'محفوظ ہو گیا: {name}',
 };

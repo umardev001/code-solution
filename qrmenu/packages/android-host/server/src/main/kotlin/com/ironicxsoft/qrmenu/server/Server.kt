@@ -505,6 +505,11 @@ class QrMenuServer(val config: ServerConfig, platform: Platform) {
                         "role" to client.role, "session_id" to client.sessionId, "channels" to client.channels.toList(),
                     ),
                 )
+                // Android host: staff screens learn the phone's battery / IP state at once
+                val host = ctx.hostStatus
+                if (host != null && client.kind == "staff") {
+                    client.send(obj("type" to "host.status", "seq" to ctx.hub.currentSeq, "at" to ctx.clock.now(), "data" to host))
+                }
                 try {
                     for (frame in incoming) {
                         if (frame !is Frame.Text) continue
