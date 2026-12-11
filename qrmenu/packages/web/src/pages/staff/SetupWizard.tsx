@@ -344,7 +344,7 @@ export function SetupWizard() {
 
 function Shell({ children }: { children: React.ReactNode }) {
   return (
-    <div className="min-h-full bg-gradient-to-br from-stone-100 via-stone-50 to-orange-50 px-4 py-8">
+    <div className="min-h-dvh bg-gradient-to-br from-stone-100 via-stone-50 to-orange-50 px-4 py-8">
       <div className="mx-auto max-w-2xl">
         <div className="mb-4 flex items-center justify-between">
           <div className="flex items-center gap-2 font-semibold">

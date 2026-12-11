@@ -1,0 +1,227 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light">
+<title>QR Menu Staff</title>
+<style>
+  * { box-sizing: border-box; }
+  html, body { margin: 0; min-height: 100%; }
+  body { font-family: system-ui, "Noto Sans", sans-serif; background: linear-gradient(160deg, #1c1917, #292524 55%, #7c2d12); color: #fafaf9; min-height: 100vh; padding: 28px 18px 40px; }
+  .wrap { max-width: 460px; margin: 0 auto; }
+  header { display: flex; align-items: center; gap: 12px; margin-bottom: 22px; }
+  header img { width: 48px; height: 48px; border-radius: 12px; }
+  h1 { font-size: 21px; margin: 0; }
+  .sub { color: #d6d3d1; font-size: 14px; }
+  .card { background: #fafaf9; color: #1c1917; border-radius: 18px; padding: 18px; margin-bottom: 14px; }
+  .card h2 { font-size: 16px; margin: 0 0 4px; }
+  .muted { color: #57534e; font-size: 14px; line-height: 1.45; margin: 4px 0; }
+  .ur { direction: rtl; text-align: right; font-size: 15px; }
+  button { font: inherit; border: 0; border-radius: 12px; padding: 13px 16px; font-weight: 600; cursor: pointer; }
+  .primary { background: #ea580c; color: #fff; width: 100%; font-size: 16px; }
+  .primary:disabled { background: #fdba74; }
+  .ghost { background: #e7e5e4; color: #1c1917; }
+  .row { display: flex; gap: 8px; margin-top: 10px; }
+  input { flex: 1; min-width: 0; font: inherit; font-size: 16px; padding: 12px; border: 1px solid #d6d3d1; border-radius: 12px; }
+  .bar { height: 6px; background: #e7e5e4; border-radius: 3px; overflow: hidden; margin-top: 12px; }
+  .bar > div { height: 100%; width: 0; background: #ea580c; transition: width 0.2s; }
+  .found { list-style: none; padding: 0; margin: 10px 0 0; }
+  .found li button { width: 100%; text-align: left; background: #fff7ed; color: #7c2d12; border: 1px solid #fed7aa; margin-top: 8px; display: flex; justify-content: space-between; }
+  .status { padding: 12px 14px; border-radius: 12px; font-size: 14px; margin-bottom: 14px; }
+  .status.err { background: #fef2f2; color: #991b1b; }
+  .status.info { background: #ecfdf5; color: #065f46; }
+  .spin { display: inline-block; width: 14px; height: 14px; border: 2px solid #fdba74; border-top-color: #ea580c; border-radius: 50%; animation: s 0.9s linear infinite; vertical-align: -2px; margin-right: 6px; }
+  @keyframes s { to { transform: rotate(360deg); } }
+  footer { color: #a8a29e; font-size: 12px; text-align: center; margin-top: 18px; }
+  [hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <img src="icon.png" alt="">
+    <div>
+      <h1>QR Menu Staff</h1>
+      <div class="sub">IronicXsoft QR Menu</div>
+    </div>
+  </header>
+
+  <div id="status" class="status" hidden></div>
+
+  <div class="card">
+    <h2>Find the QR Menu server</h2>
+    <p class="muted">The phone must be on the restaurant WiFi, the same as the counter PC.</p>
+    <p class="muted ur">فون اور کاؤنٹر والا کمپیوٹر ایک ہی وائی فائی پر ہوں۔</p>
+    <div class="row"><button id="scan" class="primary">Find automatically</button></div>
+    <div id="progress" class="bar" hidden><div></div></div>
+    <p id="scanNote" class="muted" hidden></p>
+    <ul id="found" class="found"></ul>
+  </div>
+
+  <div class="card">
+    <h2>Or type the address</h2>
+    <p class="muted">Shown on the PC: right-click the QR Menu icon next to the clock &gt; Address.</p>
+    <p class="muted ur">ایڈریس کمپیوٹر پر QR Menu کے آئیکن میں لکھا ہے۔</p>
+    <form id="manual" class="row">
+      <input id="addr" inputmode="url" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="192.168.1.20">
+      <button class="ghost" type="submit">Connect</button>
+    </form>
+  </div>
+
+  <footer id="ver"></footer>
+</div>
+<script>
+(function () {
+  'use strict';
+  var APP = 'IronicXsoft QR Menu';
+  var PORTS = [80, 8080];
+  var native = window.QRMenuNative || null;
+  var params = new URLSearchParams(location.search);
+  var $ = function (id) { return document.getElementById(id); };
+
+  // the Android bridge is added right after the first page starts loading: reload once if it is late
+  if (!native && /Android/.test(navigator.userAgent) && !sessionStorage.getItem('reloaded')) {
+    sessionStorage.setItem('reloaded', '1');
+    setTimeout(function () { location.reload(); }, 300);
+    return;
+  }
+
+  function base(host, port) { return port === 80 ? 'http://' + host : 'http://' + host + ':' + port; }
+  function saved() { return (native && native.getServer()) || localStorage.getItem('server') || ''; }
+  function save(url) { if (native) native.setServer(url); localStorage.setItem('server', url); }
+  function status(text, kind) { var s = $('status'); s.hidden = !text; s.className = 'status ' + (kind || 'info'); s.innerHTML = text || ''; }
+
+  function ping(url, ms) {
+    var ctrl = new AbortController();
+    var timer = setTimeout(function () { ctrl.abort(); }, ms || 1500);
+    return fetch(url + '/ping', { signal: ctrl.signal, cache: 'no-store' })
+      .then(function (r) { return r.ok ? r.json() : null; })
+      .then(function (j) { return j && j.app === APP ? j : null; })
+      .catch(function () { return null; })
+      .finally(function () { clearTimeout(timer); });
+  }
+
+  var leaving = false;
+  function go(url) {
+    if (leaving) return;
+    leaving = true;
+    save(url);
+    status('<span class="spin"></span>Opening ' + url + ' ...', 'info');
+    location.replace(url + '/');
+  }
+
+  // ---- automatic search on this phone's WiFi network ----
+  function subnets() {
+    var info = null;
+    try { info = native ? JSON.parse(native.wifiInfo()) : null; } catch (e) { info = null; }
+    if (info && info.ip) {
+      var p = info.ip.split('.');
+      return { list: [p[0] + '.' + p[1] + '.' + p[2]], self: info.ip };
+    }
+    // no network info (old phone / browser): the usual router networks
+    return { list: ['192.168.1', '192.168.0', '192.168.100', '10.0.0'], self: '' };
+  }
+
+  var scanning = false;
+  function scan() {
+    if (scanning) return;
+    scanning = true;
+    var net = subnets();
+    var tasks = [];
+    net.list.forEach(function (prefix) {
+      for (var i = 1; i < 255; i++) {
+        var ip = prefix + '.' + i;
+        if (ip === net.self) continue;
+        PORTS.forEach(function (port) { tasks.push(base(ip, port)); });
+      }
+    });
+    var found = [];
+    var done = 0;
+    var next = 0;
+    $('found').innerHTML = '';
+    $('scan').disabled = true;
+    $('scan').textContent = 'Searching...';
+    $('progress').hidden = false;
+    $('scanNote').hidden = false;
+    $('scanNote').textContent = 'Looking on ' + net.list.map(function (n) { return n + '.x'; }).join(', ');
+    status('');
+
+    function addFound(url, info) {
+      found.push(url);
+      var li = document.createElement('li');
+      var b = document.createElement('button');
+      b.innerHTML = '<span>' + url.replace('http://', '') + '</span><span>v' + (info.version || '') + ' &rsaquo;</span>';
+      b.onclick = function () { go(url); };
+      li.appendChild(b);
+      $('found').appendChild(li);
+    }
+    function finish() {
+      scanning = false;
+      $('scan').disabled = false;
+      $('scan').textContent = 'Search again';
+      $('progress').hidden = true;
+      if (found.length === 1) return go(found[0]);
+      if (found.length === 0) {
+        $('scanNote').textContent = '';
+        status('No QR Menu server found. Is the PC on and QR Menu running? Is this phone on the restaurant WiFi (not mobile data)?<br><span class="ur" style="display:block">سرور نہیں ملا۔ کمپیوٹر آن ہے؟ فون ریسٹورنٹ کے وائی فائی پر ہے؟</span>', 'err');
+      } else {
+        $('scanNote').textContent = 'Found ' + found.length + ' servers: choose one.';
+      }
+    }
+    function worker() {
+      if (next >= tasks.length) return Promise.resolve();
+      var url = tasks[next++];
+      return ping(url, 1200).then(function (info) {
+        done++;
+        $('progress').firstElementChild.style.width = Math.round((done / tasks.length) * 100) + '%';
+        if (info) addFound(url, info);
+        return worker();
+      });
+    }
+    var workers = [];
+    for (var w = 0; w < 64; w++) workers.push(worker());
+    Promise.all(workers).then(finish);
+  }
+
+  // ---- typed address: 192.168.1.20, 192.168.1.20:8080 or http://... ----
+  function connectTyped(text) {
+    var t = text.trim().replace(/^https?:\/\//i, '').replace(/\/.*$/, '');
+    if (!t) return;
+    var m = /^([A-Za-z0-9.-]+)(?::(\d{1,5}))?$/.exec(t);
+    if (!m) return status('That does not look like an address. Example: 192.168.1.20', 'err');
+    var urls = m[2] ? [base(m[1], Number(m[2]))] : PORTS.map(function (p) { return base(m[1], p); });
+    status('<span class="spin"></span>Connecting to ' + t + ' ...', 'info');
+    (function tryNext(i) {
+      if (i >= urls.length) return status('No QR Menu server at ' + t + '. Check the address on the PC.', 'err');
+      ping(urls[i], 3000).then(function (info) { if (info) go(urls[i]); else tryNext(i + 1); });
+    })(0);
+  }
+
+  // ---- start: open the saved server, keep trying while it is unreachable ----
+  function start() {
+    $('ver').textContent = 'Staff app ' + (native && native.appVersion ? native.appVersion() : 'web');
+    $('scan').onclick = scan;
+    $('manual').onsubmit = function (e) { e.preventDefault(); connectTyped($('addr').value); };
+    var last = saved();
+    if (last) $('addr').value = last.replace('http://', '');
+    if (!last || params.get('change') === '1') return;
+    status('<span class="spin"></span>Connecting to ' + last.replace('http://', '') + ' ...', 'info');
+    var first = true;
+    (function retry() {
+      if (leaving || scanning) return;
+      ping(last, 2500).then(function (info) {
+        if (info) return go(last);
+        if (first) {
+          first = false;
+          status('Cannot reach the server at ' + last.replace('http://', '') + '. Trying again every few seconds...<br><span class="ur" style="display:block">سرور سے رابطہ نہیں ہو رہا، دوبارہ کوشش جاری ہے۔</span>', 'err');
+        }
+        setTimeout(retry, 3000);
+      });
+    })();
+  }
+  start();
+})();
+</script>
+</body>
+</html>

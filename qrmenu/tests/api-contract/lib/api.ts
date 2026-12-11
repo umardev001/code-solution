@@ -162,7 +162,7 @@ export const line = (itemId: string, qty = 1, extra: Record<string, unknown> = {
 // ---------------- WebSocket ----------------
 export interface WsClient {
   messages: { type: string; data?: unknown; [k: string]: unknown }[];
-  waitFor(pred: (m: { type: string; data?: any }) => boolean, timeoutMs?: number): Promise<{ type: string; data?: any; at?: number }>;
+  waitFor(pred: (m: { type: string; data?: any }) => boolean, timeoutMs?: number): Promise<{ type: string; data?: any; at?: number; receivedAt?: number }>;
   send(o: unknown): void;
   close(): void;
   closed: Promise<{ code: number; reason: string }>;
@@ -175,6 +175,8 @@ export function openWs(query: Record<string, string> = {}): Promise<WsClient> {
   const waiters: { pred: (m: any) => boolean; resolve: (m: any) => void }[] = [];
   ws.on('message', (raw) => {
     const m = JSON.parse(String(raw));
+    // when this client got it (for delivery-time checks); not part of the server message
+    Object.defineProperty(m, 'receivedAt', { value: Date.now(), enumerable: false });
     messages.push(m);
     for (const w of [...waiters]) {
       if (w.pred(m)) {

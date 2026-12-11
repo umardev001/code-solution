@@ -3,24 +3,34 @@
 Offline restaurant QR ordering system: customer table par lagi QR scan karta hai, restaurant ke
 WiFi par menu khulta hai, order seedha kitchen screen par jata hai. **Internet ki zaroorat nahi.**
 
-Is repo mein abhi **Version B (Desktop + Mobile): Phase 0, 1 aur 2** (spec Section 14) hai:
+Is repo mein abhi **Version B (Desktop + Mobile): Phase 0, 1, 2 aur 3** (spec Section 14) hai:
 Phase 1 = QR ordering, kitchen, waiter, admin. Phase 2 = bill, discount, tax, service charge, payments,
 printing (KOT + bill, ESC/POS raster, Urdu), print queue, day open/close (Z-report), reports.
+Phase 3 = Windows tray app + installer (firewall rule), pehli dafa ka setup wizard, backups + restore,
+Staff app (Android APK), load test (200 phones).
 
 | Hissa | Kya hai |
 |---|---|
 | `packages/shared` | TypeScript types, zod schemas, **API contract** (Section 7) → `openapi.json`, **bill calculation** (Section 5) + unit tests, roles/permissions (Section 4) |
 | `packages/server-node` | Fastify + ws + better-sqlite3 server: migrations (Section 6), staff PIN login, menu, tables, QR cards, customer ordering, kitchen board, WebSocket events, photo upload, bills, payments, business day, reports, printing (`src/print/`) |
 | `packages/web` | React + Vite + TypeScript + Tailwind UI: `/t/:table` (customer), `/kitchen`, `/waiter`, `/cashier`, `/admin`, `/login`. English/Urdu (RTL). Saare fonts bundle mein (koi CDN nahi) |
+| `packages/desktop` | **Windows app** "IronicXsoft QR Menu": tray icon, server apne process mein (crash par khud restart), Windows ke saath start, installer (NSIS) + firewall rule. [README](packages/desktop/README.md) |
+| `packages/staff-app` | **Staff app (Android APK)**, Capacitor: server khud dhoondti hai, screen on, vibrate, notification. [README](packages/staff-app/README.md) |
 | `tests/api-contract` | Har endpoint ke HTTP tests. Yahi tests Phase 4 mein Android (Ktor) host par bhi chalenge |
+| `scripts/load-test.mjs` | Load test: 200 phones, 50 orders/ghanta, 4 ghante (ya `--speed 60` se 4 minute mein) |
+| `scripts/e2e-setup.mjs` | Browser se Phase 3 flow: naya install → setup wizard → QR cards → pehla order → backup |
+| `.github/workflows/` (repo root) | `qrmenu-windows.yml` (installer .exe) aur `qrmenu-staff-apk.yml` (signed debug APK) |
 | `scripts/e2e-screenshots.mjs` | Browser (Playwright) se Phase 1 flow + screenshots + offline check |
 | `scripts/e2e-cashier.mjs` | Browser se Phase 2 flow: bill, discount, payment, printers (2 nakli printer + 1 band), day close |
 | `docs/screenshots` | Customer, kitchen, waiter, cashier, admin ke screenshots, slip previews (`slip-*.png`), QR cards ka PDF |
 | `docs/phase2-full-day` | Phase 2 gate ka hisaab: poore din ke bills aur order lines CSV mein, Excel se match karne ke liye |
+| `docs/phase3-load` | Load test ke natije (JSON) |
 
 ![Kitchen board](docs/screenshots/kitchen-board.png)
 
 ![Cashier: bill aur payment](docs/screenshots/cashier-payment-change.png)
+
+![Setup wizard: tables](docs/screenshots/setup-tables.png)
 
 ## Zaroori cheezein
 
@@ -62,6 +72,8 @@ Bina demo ke pehli dafa chalane par sirf **Owner, PIN 1234** banta hai. Dashboar
 | `QRMENU_DATA_DIR` | Windows: `C:\ProgramData\IronicXsoft\QRMenu\data`, baaqi: `./data` | Database, photos, secret key |
 | `QRMENU_WEB_DIR` | `packages/web/dist` | Built web UI |
 | `QRMENU_TEST_API` | off | `1` = test-only endpoints (`/api/v1/__test__/*`). Production mein kabhi on na karein |
+| `QRMENU_FONTS_DIR` | `packages/server-node/assets/fonts` | Slip fonts (desktop app khud deti hai) |
+| `QRMENU_APP_VERSION` | server version | Desktop app apna version deti hai, taake update pehchana jaye |
 
 ### Development
 
@@ -77,7 +89,7 @@ npm test               # unit (shared + server) + API contract tests
 npm run typecheck      # saare packages
 ```
 
-Aakhri run: **193 tests pass**: shared 53, server 16, API contract 124 (81 endpoints). Contract tests apna server khud chalate hain. Kisi chalte server par chalane ke liye `API_BASE_URL=http://host:port` dein (us server par `QRMENU_TEST_API=1` hona chahiye).
+Aakhri run: **211 tests pass**: shared 53, server 23, API contract 135 (90 endpoints). Contract tests apna server khud chalate hain. Kisi chalte server par chalane ke liye `API_BASE_URL=http://host:port` dein (us server par `QRMENU_TEST_API=1` hona chahiye).
 
 - `tests/api-contract/specs/zz-coverage.test.ts` check karta hai ke contract ka **har endpoint** kam az kam ek test mein hit hua.
 - `08-roles.test.ts`: har staff endpoint par har ghalat role ko `FORBIDDEN`, aur bina token `UNAUTHORIZED`.
@@ -87,6 +99,8 @@ Aakhri run: **193 tests pass**: shared 53, server 16, API contract 124 (81 endpo
 - `11-printing.test.ts`: KOT routing (drinks bar printer par), printer band ho to queue + retry, 58/80 mm.
 - `12-days-reports.test.ts`: day open/close, Z-report, summary/items report + CSV.
 - `13-full-day.test.ts`: **Phase 2 gate**, neeche dekhein.
+- `14-setup-backup.test.ts`: setup wizard, backup banana / download, din band hone par backup, doosri jagah copy, restore (aur undo), naye server par restore, kharab files.
+- `15-load.test.ts`: 200 phones join + live connection, 40 orders 10-10 ek saath: har order 3 kitchen screens par theek ek baar, 1 second ke andar.
 
 Browser check (Playwright + Chromium chahiye):
 
@@ -133,9 +147,14 @@ khuli table ke saath day close.
 6. **Browser rules**: browser pehle tap ke baghair awaz nahi chalne deta, isliye kitchen/waiter par "Tap to turn on sound" button hai. Screen on (Wake Lock) aur vibration sirf HTTPS / Android par chalte hain. Spec ke mutabiq iska hal Phase 3 ka Staff APK hai.
 7. Dashboard par "Sales today" = khule business day ke paid bills (discount ke baad, tax aur service charge ke saath).
 8. **Reports (Phase 2)**: summary aur items, dono CSV ke saath (UTF-8 BOM, Excel mein Urdu theek). Cashier sirf aaj ka din dekh sakta hai. Hourly, staff, cancellations reports, CANCEL KOT, `GET /public/bill` aur audit log screen spec mein v1 hain: Phase 5.
-9. **Takeaway bill** Phase 5 mein. Backup / restore Phase 3 mein.
+9. **Takeaway bill** Phase 5 mein.
 10. **Bluetooth printer** sirf Android host (Phase 4) par. PC server par Bluetooth printer save to hota hai magar uski slip "permanent error" deti hai.
 11. **Slip language** setting (`slip_lang`: both / en / ur). KOT par kabhi qeemat nahi hoti.
+12. **Phase 3 ke naye endpoints** (Android host ko bhi chahiye): `GET/POST /setup` (wizard, sirf server wale device se, ek hi dafa), `GET /admin/backup` (download), `POST /admin/restore` (file body), `GET/POST /admin/backups`, `PUT /admin/backups/folder`, `GET /admin/backups/:name`, `POST /admin/backups/:name/restore`. Owner only.
+13. **Backup file `.qrbackup`** = zip: `manifest.json` + `qrmenu.db` (SQLite snapshot) + `uploads/` (photos). `secret.key` backup mein **nahi** hoti: doosre device par restore ke baad sab dobara PIN se login karte hain (PINs wahi). Isi format se Version A aur B ek doosre ka backup restore kar sakte hain.
+14. **Update se pehle backup** do soorton mein: database version purana ho (migration se pehle), ya app version badla ho (`app-version.txt`). Naye version ka database purana app nahi kholta (no downgrade).
+15. **Port yaad rakhna**: `PORT` na diya ho to server pichla port (`port.txt`) pehle try karta hai, phir 80, phir 8080. Isliye printed QR cards restart ke baad bhi chalte hain.
+16. `/ping` par `Access-Control-Allow-Origin: *`: Staff app ka connect page network par server dhoondta hai.
 
 ## Phase 2: Cashier aur printing kaise chalayein
 
@@ -165,6 +184,110 @@ CSV se match karta hai. Natija: 34 paid bills, 1 void, 8 cancelled orders, net s
 
 Excel mein khud check: `docs/phase2-full-day/` kholein. `ledger-bills.csv` mein paid bills ke "Total" ka SUM
 = `server-summary.csv` ka "Net sales". `README.txt` mein poora tareeqa.
+
+## Phase 3: Windows installer, setup wizard, backups, Staff app
+
+### Installer aur APK kaise milenge (GitHub Actions)
+
+Yahan (cloud container) se Windows installer aur Android APK nahi ban sakte (Windows aur Android SDK
+nahi). Isliye dono **GitHub Actions** par bante hain. Workflows repo ke root mein hain:
+`.github/workflows/qrmenu-windows.yml` aur `.github/workflows/qrmenu-staff-apk.yml`.
+
+1. GitHub par repo kholein → **Actions** tab. Agar pehli dafa hai to "I understand my workflows, go ahead and enable them" dabayein.
+2. `qrmenu/` mein koi bhi tabdeeli push karne par dono workflows khud chalte hain. Haath se: left side par
+   **"QR Menu - Windows installer"** (ya **"QR Menu - Staff app APK"**) → **Run workflow** → branch chunein → **Run workflow**.
+   ("Run workflow" button tab dikhta hai jab workflow file default branch par bhi ho; warna push wala tareeqa.)
+3. Run poora hone par (installer ~15 min, APK ~8 min) run kholein → neeche **Artifacts**:
+   - `IronicXsoft-QRMenu-Setup` → zip ke andar `IronicXsoft-QRMenu-Setup-0.1.0.exe`
+   - `IronicXsoft-QRMenu-Staff-APK` → zip ke andar `IronicXsoft-QRMenu-Staff-0.1.0.apk`
+
+Windows workflow pehle **Windows par saare tests** chalata hai (alag job), phir installer banata hai, phir
+installer ke andar wala server chala kar check karta hai (`/ping`, setup page).
+
+Apne Windows PC par khud banana ho to (Node 22):
+
+```bash
+npm ci
+```
+
+```bash
+npm run build
+```
+
+```bash
+cd packages/desktop && npm ci && npm run dist:win
+```
+
+Installer `packages/desktop/release/` mein banta hai.
+
+### Installer kya karta hai (spec Section 9)
+
+- Program: `C:\Program Files\IronicXsoft\QRMenu`. Data: `C:\ProgramData\IronicXsoft\QRMenu` (`data\`, `data\backups\`, `logs\`). Update aur uninstall par data **kabhi nahi** mitta.
+- **Firewall**: port 80 aur 8080, sirf **Private** network. Public network par app khud batati hai aur ek click (Windows permission ke saath) se WiFi ko Private kar deti hai.
+- Desktop + Start menu shortcut, install ke baad app khulti hai, aur **Windows ke saath start** hoti hai (tray mein, chupke se).
+- Update: naya installer purane ke upar chalayein. Server data kholne se pehle khud backup banata hai.
+
+### Tray app
+
+- Window band karne par app tray mein chali jati hai, server chalta rehta hai. Asal mein band: tray icon → **Quit QR Menu** (tasdeeq ke saath).
+- Tray menu: status, phones ka address (click = copy), Admin / Cashier / Kitchen, browser mein kholein, Windows ke saath start (on/off), backups folder, data folder, server log, server restart.
+- Server **alag process** mein chalta hai (app ke saath bundled Node.js). Crash ho to 1 second mein khud dobara start (test kiya: 1.3 s). 2 minute mein 5 dafa fail ho to ruk kar error page dikhata hai ("Try again", "Open log").
+- PC sleep nahi hota jab tak app chal rahi hai. App ek hi dafa chalti hai (doosri dafa kholne par wahi window aati hai).
+
+### Pehli dafa: setup wizard
+
+Naye install par `http://localhost/` khud **setup wizard** par jata hai (sirf usi PC se, phone se nahi):
+restaurant ka naam → tables ki tadaad (+ chahein to sample menu) → Owner ka naya PIN (1234 nahi chalega)
+→ WiFi (QR cards par) → printers → review → **Print QR cards**. Script se poora flow 3 second mein
+pehle order tak (`scripts/e2e-setup.mjs`); ek insaan ko kuch minute lagte hain.
+
+### Backups
+
+- Khud: **har din band hone par** aur **har 2 ghante** (sirf jab kuch badla ho). Aakhri **30** rakhe jate hain.
+- **Admin → System → Backups**: Backup now, Download backup, file se Restore, list se Restore, doosra folder (USB / doosri drive) jahan har backup ki copy bhi jaye.
+- Restore se pehle mojooda data ka bhi backup banta hai (ghalti ho to wapas). Restore ke baad saari screens khud reload hoti hain.
+
+### Staff app (Android)
+
+APK install karein (phone par "Install unknown apps" ki ijazat). Pehli dafa app WiFi par server khud
+dhoondti hai (phone ke network ke 254 addresses, port 80 aur 8080, ~10 second) ya address type karein
+(PC ke tray menu mein likha hai). Server yaad rehta hai; band ho to app har 3 second baad dobara koshish karti hai.
+Screen on rehti hai, naye order / call par awaz (pehle tap ke baghair), vibrate, aur app peeche ho to notification.
+Upar server icon se doosra server chun sakte hain.
+
+### Load test (Section 15: 50 orders/ghanta, 4 ghante, 200 phones)
+
+```bash
+node scripts/load-test.mjs --url http://127.0.0.1:8080 --pin 1234 --speed 60
+```
+
+`--speed 60` = 4 ghante ka kaam 4 minute mein (orders utne hi). `--speed 1` = asli 4 ghante. Test install par
+chalayein (40 tables "LT-1..40" banata hai). Natija `load-test-result.json` mein.
+
+Aakhri run (desktop app wala bundled server, Linux, `--speed 60`), `docs/phase3-load/`:
+
+| Cheez | Natija |
+|---|---|
+| Orders | 200 / 200 placed, 200 served, server par sab mojood |
+| Bills | 102 paid, 0 baaqi |
+| Kitchen screens (3) | 600 / 600 deliveries, 0 missing, 0 double |
+| Order → kitchen screen | p50 3 ms, p95 4 ms, max 7 ms |
+| Status → har phone (5 per table) | 3000 / 3000, p95 3 ms |
+| Order POST | p95 5 ms, menu load p95 3 ms (ETag: 1296 dafa 304) |
+| WebSocket drops / errors | 0 / 0 |
+| Server memory | ~150 MB |
+
+## Section 15 checklist: Phase 3 ka status
+
+| Item | Status |
+|---|---|
+| **Phase 3 gate**: saaf Windows PC par install se pehla order 15 minute mein | 🟡 Software wala hissa ✅: naye install se wizard → QR cards → pehla order script se 3 s, insaan ke liye kuch minute. Installer GitHub Actions par banta hai; saaf Windows PC par install karke ghari se check baaqi |
+| Backup aur doosre device par restore | ✅ Contract tests: backup → bilkul naye server par restore → data + photos + PINs wapas; kharab / naye version ki files reject |
+| Version B: PC restart ke baad server khud start | 🟡 Code mojood (Windows login item, `--hidden`, tray). Linux build par: crash ke baad 1.3 s mein khud restart ✅. Asli Windows restart par check baaqi |
+| Firewall sahi (Private network) | 🟡 Installer rule banata hai (80, 8080, Private only) + Public network ki warning. Asli Windows par check baaqi |
+| Staff app 8 ghante screen on | 🟡 `FLAG_KEEP_SCREEN_ON` + reconnect. APK GitHub Actions par banta hai; asli phone par 8 ghante baaqi |
+| 50 orders/ghanta, 4 ghante, 200 phones | ✅ `--speed 60` run PASS (upar table) + `15-load` test har run mein. Asli raftaar (4 ghante) wala run bhi chalaya, natija Phase 4 report mein |
+| Update se pehle backup, data mehfooz | ✅ Server tests (database version aur app version dono soorton mein) |
 
 ## Section 15 checklist: Phase 2 ka status
 
@@ -202,7 +325,7 @@ Excel mein khud check: `docs/phase2-full-day/` kholein. `ledger-bills.csv` mein 
 | WiFi 30 second band karke wapas: reconnect + beech ke orders | 🟡 Code + `since` test mojood. Asli WiFi band karke test baaqi |
 | Cancel ka reason aur audit log | ✅ Phase 2 mein poora check (upar) |
 | Bill / discount / tax hisaab | ✅ Phase 2 mein poora (upar) |
-| Staff app 8 ghante, backup, installer, load test | ⏭ Phase 3 / 4 ka kaam |
+| Staff app 8 ghante, backup, installer, load test | ✅ / 🟡 Phase 3 checklist dekhein (upar) |
 | **Phase 0 Android spike** (Ktor 8 ghante, Bluetooth Urdu slip) | ⏭ Asli Android phone aur printer chahiye. Phase 4 mein |
 
 ## Folder layout
@@ -212,6 +335,9 @@ packages/shared        types, contract (ENDPOINTS), bill.ts, money.ts, permissio
 packages/shared        ... slip.ts (KOT / bill / Z-report slip layout)
 packages/server-node   src/app.ts (server), routes/, repo/, migrations.ts, hub.ts (WebSocket), seed.ts
                        src/print/ (render.ts image, escpos.ts, transport.ts LAN/USB, queue.ts, jobs.ts)
+                       src/backup.ts (backup / restore), routes/system.ts (setup wizard, backups)
 packages/web           src/pages/{customer,kitchen,waiter,cashier,admin,staff}, src/lib (api, live, i18n, auth)
+packages/desktop       src/main.ts (tray app), src/server-entry.ts, build/installer.nsh, scripts/stage.mjs
+packages/staff-app     www/index.html (connect page), android/ (Capacitor project, MainActivity.java)
 tests/api-contract     specs/*.test.ts
 ```

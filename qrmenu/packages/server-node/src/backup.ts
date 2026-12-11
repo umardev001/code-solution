@@ -9,7 +9,7 @@
  * a second folder (USB drive, Google Drive desktop folder).
  */
 import Database from 'better-sqlite3';
-import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, unlinkSync, writeFileSync } from 'node:fs';
+import { copyFileSync, cpSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, unlinkSync, writeFileSync } from 'node:fs';
 import { randomBytes } from 'node:crypto';
 import { isAbsolute, join, relative, sep } from 'node:path';
 import { strFromU8, strToU8, unzipSync, zipSync, type Zippable } from 'fflate';
@@ -406,9 +406,17 @@ export async function restoreBackup(ctx: Ctx, bytes: Uint8Array): Promise<Restor
     ctx.db = openDatabase(dataDir);
   }
   const old = `${uploadsDir}.old-${randomBytes(4).toString('hex')}`;
-  if (existsSync(uploadsDir)) renameSync(uploadsDir, old);
-  renameSync(fresh, uploadsDir);
-  rmSync(old, { recursive: true, force: true });
+  try {
+    if (existsSync(uploadsDir)) renameSync(uploadsDir, old);
+    renameSync(fresh, uploadsDir);
+  } catch {
+    // Windows: a photo being sent to a phone right now keeps the folder busy, so copy instead
+    if (!existsSync(uploadsDir) && existsSync(old)) renameSync(old, uploadsDir);
+    for (const name of readdirSync(uploadsDir)) rmSync(join(uploadsDir, name), { recursive: true, force: true, maxRetries: 5 });
+    cpSync(fresh, uploadsDir, { recursive: true, force: true });
+    rmSync(fresh, { recursive: true, force: true });
+  }
+  rmSync(old, { recursive: true, force: true, maxRetries: 5 });
 
   ctx.backup.lastChanges = -1;
   ctx.hub.closeAll(); // screens reconnect and load the restored data

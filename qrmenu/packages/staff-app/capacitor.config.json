@@ -1,0 +1,22 @@
+{
+  "appId": "com.ironicxsoft.qrmenu.staff",
+  "appName": "QR Menu Staff",
+  "webDir": "www",
+  "server": {
+    "androidScheme": "http",
+    "cleartext": true,
+    "allowNavigation": [
+      "*"
+    ],
+    "errorPath": "index.html"
+  },
+  "android": {
+    "allowMixedContent": true,
+    "webContentsDebuggingEnabled": false
+  },
+  "plugins": {
+    "SystemBars": {
+      "insetsHandling": "disable"
+    }
+  }
+}

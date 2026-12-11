@@ -10,3 +10,6 @@ test-results/
 *.log
 .env
 tests/api-contract/out/
+packages/desktop/app/
+packages/desktop/release/
+packages/staff-app/out/

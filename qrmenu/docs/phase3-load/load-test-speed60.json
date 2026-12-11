@@ -1,0 +1,65 @@
+{
+  "server": "http://127.0.0.1:8080",
+  "finished_at": "2026-12-11T10:53:06.553Z",
+  "plan": {
+    "hours": 4,
+    "rate_per_hour": 50,
+    "phones": 200,
+    "tables": 40,
+    "speed": 60,
+    "kitchen_screens": 3,
+    "waiter_screens": 4
+  },
+  "real_minutes": 4.66,
+  "orders": {
+    "placed": 200,
+    "served": 200,
+    "missing_on_server": 0,
+    "not_served": 0,
+    "rate_limited_retries": 89
+  },
+  "bills": {
+    "paid": 102,
+    "not_paid": 0
+  },
+  "phones": {
+    "joins": 510,
+    "menu_200": 510,
+    "menu_304": 1296,
+    "status_updates_expected": 3000,
+    "status_updates_received": 3000
+  },
+  "kitchen": {
+    "deliveries": 600,
+    "missing": 0,
+    "duplicates": 0
+  },
+  "ms": {
+    "order_post": {
+      "p50": 3,
+      "p95": 5,
+      "p99": 7,
+      "max": 8
+    },
+    "order_to_kitchen_screen": {
+      "p50": 3,
+      "p95": 4,
+      "p99": 5,
+      "max": 7
+    },
+    "status_to_phone": {
+      "p50": 2,
+      "p95": 3,
+      "max": 6
+    },
+    "menu_load": {
+      "p50": 1,
+      "p95": 3,
+      "max": 14
+    }
+  },
+  "websocket_drops": 0,
+  "errors": 0,
+  "error_samples": [],
+  "pass": true
+}

@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- status bar icon for order notifications: the QR Menu mark, white on transparent -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="64"
+    android:viewportHeight="64">
+    <path
+        android:fillColor="#00000000"
+        android:strokeColor="#FFFFFFFF"
+        android:strokeWidth="5"
+        android:pathData="M14,14h14v14H14zM36,14h14v14H36zM14,36h14v14H14z" />
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M37,37h5v5h-5zM45,37h5v5h-5zM37,45h5v5h-5zM45,45h5v5h-5z" />
+</vector>

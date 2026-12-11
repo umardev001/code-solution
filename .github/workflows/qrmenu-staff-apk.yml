@@ -1,0 +1,71 @@
+# IronicXsoft QR Menu: Staff app for Android (Version B, spec Section 9), a signed debug APK.
+# Runs when the staff app changes, or by hand: Actions > "QR Menu - Staff app APK" > Run workflow.
+# Download: open the finished run > Artifacts > IronicXsoft-QRMenu-Staff-APK (a zip with the .apk inside).
+# Signed with the fixed debug key in packages/staff-app/android/app/qrmenu-debug.keystore, so every
+# new APK installs over the old one.
+name: QR Menu - Staff app APK
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'qrmenu/packages/staff-app/**'
+      - '.github/workflows/qrmenu-staff-apk.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: qrmenu-staff-apk-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    defaults:
+      run:
+        working-directory: qrmenu/packages/staff-app
+    steps:
+      - uses: actions/checkout@v4
+
+      # the Capacitor 9 tools need Node 24
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: qrmenu/packages/staff-app/package-lock.json
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - name: Android SDK platform
+        run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "platforms;android-37" > /dev/null || true
+
+      - name: Install
+        run: npm ci
+
+      - name: Copy the connect page into the Android project
+        run: npx cap sync android
+
+      - name: Build the signed debug APK
+        working-directory: qrmenu/packages/staff-app/android
+        run: ./gradlew assembleDebug --no-daemon --stacktrace
+
+      - name: Name and check the APK
+        run: |
+          v=$(node -p "require('./package.json').version")
+          mkdir -p out
+          cp android/app/build/outputs/apk/debug/app-debug.apk "out/IronicXsoft-QRMenu-Staff-$v.apk"
+          ls -la out
+          signer=$(ls "$ANDROID_HOME"/build-tools/*/apksigner | tail -1)
+          "$signer" verify --print-certs out/*.apk | head -3
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: IronicXsoft-QRMenu-Staff-APK
+          path: qrmenu/packages/staff-app/out/*.apk
+          if-no-files-found: error
+          retention-days: 30

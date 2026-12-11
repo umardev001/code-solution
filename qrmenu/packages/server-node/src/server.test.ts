@@ -13,7 +13,8 @@ import { buildKotSlip, buildTestSlip, type SlipDoc } from '@qrmenu/shared';
 import { encodeJob, paperStatus, parseJob, rasterCommands } from './print/escpos.js';
 import { renderSlip } from './print/render.js';
 import { parseLanAddress, PrintError, sendToPrinter } from './print/transport.js';
-import { createServer } from './app.js';
+import { APP_VERSION_FILE, PORT_FILE, createServer } from './app.js';
+import { createServer as createNetServer, type AddressInfo } from 'node:net';
 import { seedDemo, wipeData } from './seed.js';
 import { backupsDir, inspectBackup, listBackupFiles, rotateBackups, runAutoBackup, writeBackupFile } from './backup.js';
 import { isServerDevice } from './routes/system.js';
@@ -344,6 +345,45 @@ describe('backups (Phase 3, spec Section 9)', () => {
     const again = await createServer({ dataDir: dir, logger: false, webDir: null, port: 0 });
     await again.close();
     expect(listBackupFiles(backupsDir(dir))).toHaveLength(1);
+  });
+
+  it('a new app version over the same database (installer update) also backs up first, once', async () => {
+    const dir = tmp();
+    const first = await createServer({ dataDir: dir, logger: false, webDir: null, port: 0, version: '1.0.0' });
+    await first.close();
+    expect(readFileSync(join(dir, APP_VERSION_FILE), 'utf8').trim()).toBe('1.0.0');
+    expect(listBackupFiles(backupsDir(dir))).toHaveLength(0); // a brand-new install has nothing to protect
+
+    const same = await createServer({ dataDir: dir, logger: false, webDir: null, port: 0, version: '1.0.0' });
+    await same.close();
+    expect(listBackupFiles(backupsDir(dir))).toHaveLength(0);
+
+    const updated = await createServer({ dataDir: dir, logger: false, webDir: null, port: 0, version: '1.1.0' });
+    await updated.close();
+    const files = listBackupFiles(backupsDir(dir));
+    expect(files.map((f) => f.reason)).toEqual(['before-update']);
+    expect(inspectBackup(readFileSync(join(backupsDir(dir), files[0].name))).manifest.app_version).toBe('1.0.0');
+    expect(readFileSync(join(dir, APP_VERSION_FILE), 'utf8').trim()).toBe('1.1.0');
+
+    const again = await createServer({ dataDir: dir, logger: false, webDir: null, port: 0, version: '1.1.0' });
+    await again.close();
+    expect(listBackupFiles(backupsDir(dir))).toHaveLength(1);
+  });
+
+  it("'auto' port keeps the port the QR cards were printed with", async () => {
+    const dir = tmp();
+    const probe = createNetServer();
+    await new Promise<void>((r) => probe.listen(0, '127.0.0.1', () => r()));
+    const free = (probe.address() as AddressInfo).port;
+    await new Promise<void>((r) => probe.close(() => r()));
+    writeFileSync(join(dir, PORT_FILE), `${free}\n`);
+    const s = await createServer({ dataDir: dir, logger: false, webDir: null, port: 'auto', host: '127.0.0.1' });
+    try {
+      expect(await s.listen()).toBe(free);
+      expect(readFileSync(join(dir, PORT_FILE), 'utf8').trim()).toBe(String(free));
+    } finally {
+      await s.close();
+    }
   });
 
   it('refuses to open a database from a newer version (no silent downgrade)', async () => {

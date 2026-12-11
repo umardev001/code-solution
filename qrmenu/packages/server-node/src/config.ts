@@ -44,6 +44,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): ServerConfig {
     webDir: env.QRMENU_WEB_DIR ? resolve(env.QRMENU_WEB_DIR) : defaultWebDir(),
     testApi: env.QRMENU_TEST_API === '1',
     logger: env.QRMENU_LOG !== '0',
-    version: SERVER_VERSION,
+    // the desktop app passes its own version, so an installer update is noticed
+    version: env.QRMENU_APP_VERSION || SERVER_VERSION,
   };
 }

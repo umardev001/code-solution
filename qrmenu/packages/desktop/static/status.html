@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src 'self'">
+<title>IronicXsoft QR Menu</title>
+<style>
+  html, body { height: 100%; margin: 0; }
+  body { font-family: "Segoe UI", system-ui, sans-serif; background: #f8fafc; color: #0f172a; display: flex; align-items: center; justify-content: center; }
+  .card { max-width: 560px; padding: 32px; text-align: center; }
+  img { width: 72px; height: 72px; }
+  h1 { font-size: 22px; margin: 16px 0 8px; }
+  p { color: #475569; line-height: 1.5; margin: 6px 0; }
+  .ur { direction: rtl; font-size: 17px; }
+  .msg { margin-top: 16px; padding: 12px 14px; background: #fef2f2; color: #991b1b; border-radius: 10px; text-align: left; font-size: 14px; white-space: pre-wrap; word-break: break-word; }
+  .buttons { margin-top: 22px; display: flex; gap: 10px; justify-content: center; flex-wrap: wrap; }
+  a.btn { display: inline-block; padding: 10px 18px; border-radius: 10px; background: #e2e8f0; color: #0f172a; text-decoration: none; font-weight: 600; }
+  a.primary { background: #ea580c; color: #fff; }
+  .spinner { width: 28px; height: 28px; border: 3px solid #fed7aa; border-top-color: #ea580c; border-radius: 50%; margin: 18px auto 0; animation: spin 0.9s linear infinite; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  small { display: block; margin-top: 22px; color: #94a3b8; }
+  [hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<div class="card">
+  <img src="../icons/icon.png" alt="">
+  <div id="starting">
+    <h1>Starting QR Menu...</h1>
+    <p>One moment, the server is starting.</p>
+    <p class="ur">ذرا انتظار کریں، سرور شروع ہو رہا ہے۔</p>
+    <div class="spinner"></div>
+  </div>
+  <div id="stopped" hidden>
+    <h1>The QR Menu server is not running</h1>
+    <p>Phones cannot order until it runs again.</p>
+    <p class="ur">سرور بند ہے، فون سے آرڈر نہیں ہو سکتا۔</p>
+    <div class="msg" id="message"></div>
+    <div class="buttons">
+      <a class="btn primary" href="qrmenu://retry">Try again</a>
+      <a class="btn" href="qrmenu://log">Open log</a>
+      <a class="btn" href="qrmenu://data">Open data folder</a>
+    </div>
+  </div>
+  <small id="version"></small>
+</div>
+<script>
+  const q = new URLSearchParams(location.search);
+  const status = q.get('status') || 'starting';
+  if (status === 'error' || status === 'fatal') {
+    document.getElementById('starting').hidden = true;
+    document.getElementById('stopped').hidden = false;
+    document.getElementById('message').textContent = q.get('message') || '';
+  }
+  document.getElementById('version').textContent = 'IronicXsoft QR Menu ' + (q.get('version') || '');
+</script>
+</body>
+</html>

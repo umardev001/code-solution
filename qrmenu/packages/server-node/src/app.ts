@@ -4,7 +4,7 @@
  * so every endpoint gets the same auth, role check and zod validation.
  */
 import { createServer as createNetServer } from 'node:net';
-import { mkdirSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { AddressInfo } from 'node:net';
 import Fastify, { type FastifyInstance, type FastifyRequest } from 'fastify';
@@ -34,6 +34,11 @@ import { systemHandlers } from './routes/system.js';
 import { testHandlers } from './routes/test.js';
 import type { CustomerAuth, HandlerMap, StaffAuth } from './routes/types.js';
 import { ensureOwner } from './seed.js';
+
+/** data-dir file with the app version that last ran (an update backs up first, spec Section 9) */
+export const APP_VERSION_FILE = 'app-version.txt';
+/** data-dir file with the port chosen in 'auto' mode, so QR cards keep working after a restart */
+export const PORT_FILE = 'port.txt';
 
 export { loadConfig, type ServerConfig } from './config.js';
 export { seedDemo, wipeData, DEFAULT_OWNER_PIN } from './seed.js';
@@ -125,10 +130,15 @@ export async function createServer(overrides: Partial<ServerConfig> & { inMemory
   const uploadsDir = join(config.dataDir, 'uploads');
   mkdirSync(uploadsDir, { recursive: true });
   // spec Section 9: an update installed over an old version backs up the data before migrating it
+  // (also when only the app changed: a new installer over the old one, schema unchanged)
   const oldVersion = schemaVersion(db);
-  if (!overrides.inMemory && oldVersion > 0 && oldVersion < LATEST_SCHEMA_VERSION) {
-    const b = writeBackupFile({ db, dataDir: config.dataDir, uploadsDir, now: clock.now(), appVersion: config.version }, 'before-update');
-    if (config.logger) console.warn(`[qrmenu] Database update ${oldVersion} -> ${LATEST_SCHEMA_VERSION}: backup ${b.name} made first.`);
+  const versionFile = join(config.dataDir, APP_VERSION_FILE);
+  const lastApp = !overrides.inMemory && existsSync(versionFile) ? readFileSync(versionFile, 'utf8').trim() : '';
+  const schemaUpdate = oldVersion > 0 && oldVersion < LATEST_SCHEMA_VERSION;
+  const appUpdate = oldVersion > 0 && lastApp !== '' && lastApp !== config.version;
+  if (!overrides.inMemory && (schemaUpdate || appUpdate)) {
+    const b = writeBackupFile({ db, dataDir: config.dataDir, uploadsDir, now: clock.now(), appVersion: lastApp || config.version }, 'before-update');
+    if (config.logger) console.warn(`[qrmenu] Update ${lastApp || 'old'} -> ${config.version} (database ${oldVersion} -> ${LATEST_SCHEMA_VERSION}): backup ${b.name} made first.`);
   }
   try {
     migrate(db);
@@ -136,6 +146,7 @@ export async function createServer(overrides: Partial<ServerConfig> & { inMemory
     db.close();
     throw e;
   }
+  if (!overrides.inMemory && lastApp !== config.version) writeFileSync(versionFile, config.version + '\n');
   const ctx: Ctx = {
     db,
     clock,
@@ -304,7 +315,19 @@ export async function createServer(overrides: Partial<ServerConfig> & { inMemory
     async listen() {
       let port: number;
       if (config.port === 'auto') {
-        port = (await portIsFree(80, config.host)) ? 80 : 8080;
+        // keep the port the QR cards were printed with: the last one used, then 80, then 8080
+        const portFile = join(config.dataDir, PORT_FILE);
+        const last = !overrides.inMemory && existsSync(portFile) ? Number(readFileSync(portFile, 'utf8').trim()) : 0;
+        const candidates = [...new Set([last, 80, 8080].filter((p) => Number.isInteger(p) && p > 0 && p < 65536))];
+        port = 8080;
+        for (const p of candidates) {
+          if (await portIsFree(p, config.host)) {
+            port = p;
+            break;
+          }
+        }
+        if (last && port !== last && config.logger) console.warn(`[qrmenu] Port ${last} is busy, using ${port}: printed QR cards with port ${last} will not open until it is free again.`);
+        if (!overrides.inMemory && port !== last) writeFileSync(portFile, `${port}\n`);
       } else {
         port = config.port;
       }

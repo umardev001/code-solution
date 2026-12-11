@@ -1,0 +1,24 @@
+{
+  "name": "@qrmenu/desktop",
+  "productName": "IronicXsoft QR Menu",
+  "version": "0.1.0",
+  "private": true,
+  "description": "IronicXsoft QR Menu Server for Windows: tray app + installer (Version B, spec Section 9)",
+  "author": "IronicXsoft",
+  "license": "UNLICENSED",
+  "type": "module",
+  "scripts": {
+    "stage": "node scripts/stage.mjs",
+    "start": "node scripts/stage.mjs --no-install && electron app",
+    "dist:win": "node scripts/stage.mjs && electron-builder --config electron-builder.config.cjs --win nsis --x64 --publish never",
+    "dist:dir": "node scripts/stage.mjs && electron-builder --config electron-builder.config.cjs --dir --publish never",
+    "typecheck": "tsc -p tsconfig.json --noEmit"
+  },
+  "devDependencies": {
+    "@types/node": "^22.0.0",
+    "electron": "^45.7.0",
+    "electron-builder": "^26.18.0",
+    "esbuild": "^0.28.2",
+    "typescript": "~5.9.3"
+  }
+}

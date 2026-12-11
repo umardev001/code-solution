@@ -1,0 +1,90 @@
+# IronicXsoft QR Menu: Windows installer (Version B server, spec Section 9).
+# Runs on every push that changes qrmenu/, or by hand: Actions > "QR Menu - Windows installer" > Run workflow.
+# Download: open the finished run > Artifacts > IronicXsoft-QRMenu-Setup (a zip with the .exe inside).
+name: QR Menu - Windows installer
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'qrmenu/**'
+      - '.github/workflows/qrmenu-windows.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: qrmenu-windows-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  # the same tests as on Linux, on Windows (paths, file locks); runs next to the installer job
+  tests:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: bash
+        working-directory: qrmenu
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: qrmenu/package-lock.json
+      - run: npm ci
+      - name: All tests on Windows (unit + API contract)
+        run: npm test
+
+  installer:
+    runs-on: windows-latest
+    timeout-minutes: 60
+    defaults:
+      run:
+        shell: bash
+        working-directory: qrmenu
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: |
+            qrmenu/package-lock.json
+            qrmenu/packages/desktop/package-lock.json
+
+      - name: Install
+        run: npm ci
+
+      - name: Build shared, server and web app
+        run: npm run build
+
+      - name: Install the desktop build tools
+        working-directory: qrmenu/packages/desktop
+        run: npm ci
+
+      - name: Build the installer
+        working-directory: qrmenu/packages/desktop
+        run: npm run dist:win
+
+      - name: Check the installed server runs (bundled Node + native modules)
+        working-directory: qrmenu/packages/desktop
+        run: |
+          export QRMENU_DATA_DIR="$RUNNER_TEMP/qrmenu-smoke" PORT=18080 QRMENU_LOG=0
+          export QRMENU_WEB_DIR="$PWD/release/win-unpacked/resources/app/web" QRMENU_FONTS_DIR="$PWD/release/win-unpacked/resources/app/fonts"
+          ./release/win-unpacked/resources/app/runtime/qrmenu-node.exe release/win-unpacked/resources/app/server/server.cjs > "$RUNNER_TEMP/smoke.log" 2>&1 &
+          for i in $(seq 1 30); do curl -sf http://127.0.0.1:18080/ping && break; sleep 1; done
+          ok=0
+          curl -sf http://127.0.0.1:18080/api/v1/setup | grep '"needed":true' && curl -sf -o /dev/null http://127.0.0.1:18080/setup && ok=1
+          taskkill //F //IM qrmenu-node.exe || true
+          cat "$RUNNER_TEMP/smoke.log"
+          test "$ok" = 1
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: IronicXsoft-QRMenu-Setup
+          path: qrmenu/packages/desktop/release/*.exe
+          if-no-files-found: error
+          retention-days: 30
