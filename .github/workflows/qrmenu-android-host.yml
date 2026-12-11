@@ -3,7 +3,8 @@
 #   2. apk       the signed debug APK (web UI and fonts in the assets, SQLite for every ABI)
 #   3. emulator  the APK on an Android 14 emulator: every test in tests/api-contract again, then
 #                the Version A load test (30 phones, 15 tables, 50 orders/hour for 4 hours, run
-#                in 4 minutes; "Run workflow" can choose the real 4 hours)
+#                in 4 minutes; "Run workflow" or a push with [soak] in the commit message runs
+#                the real 4 hours)
 # Runs when the host app, the shared contract, the web UI or the tests change, or by hand:
 # Actions > "QR Menu - Android host app" > Run workflow.
 # Download: open the finished run > Artifacts > IronicXsoft-QRMenu-Server-APK (a zip with the .apk).
@@ -30,8 +31,9 @@ on:
 permissions:
   contents: read
 
+# a push with [soak] in the commit message runs the real 4-hour load test; normal pushes do not cancel it
 concurrency:
-  group: qrmenu-android-host-${{ github.ref }}
+  group: qrmenu-android-host-${{ github.ref }}-${{ contains(github.event.head_commit.message, '[soak]') && 'soak' || 'ci' }}
   cancel-in-progress: true
 
 jobs:
@@ -150,7 +152,7 @@ jobs:
     needs: apk
     runs-on: ubuntu-latest
     # the real-time load test takes 4 hours
-    timeout-minutes: ${{ github.event.inputs.load_speed == '1' && 330 || 60 }}
+    timeout-minutes: ${{ (github.event.inputs.load_speed == '1' || contains(github.event.head_commit.message, '[soak]')) && 330 || 60 }}
     steps:
       - uses: actions/checkout@v4
 
@@ -181,11 +183,14 @@ jobs:
         uses: reactivecircus/android-emulator-runner@v2
         env:
           OUT_DIR: ${{ github.workspace }}/device-test
-          LOAD_SPEED: ${{ github.event.inputs.load_speed || '60' }}
+          LOAD_SPEED: ${{ github.event.inputs.load_speed || (contains(github.event.head_commit.message, '[soak]') && '1' || '60') }}
         with:
           api-level: 34
           arch: x86_64
           target: google_apis
+          # like the cheap 3 GB phone of the Phase 4 gate
+          ram-size: 3072M
+          cores: 2
           disable-animations: true
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
           script: bash qrmenu/packages/android-host/scripts/device-contract.sh "$(ls apk/*.apk | head -1)"

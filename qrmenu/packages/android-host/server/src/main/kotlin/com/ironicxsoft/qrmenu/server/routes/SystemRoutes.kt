@@ -130,7 +130,7 @@ object SystemRoutes {
             ctx.printer.clear()
             val retry = limits.longOrNull("print_retry_ms")
             ctx.printer.retryBaseMs = retry ?: PrintQueue.DEFAULT_PRINT_RETRY_MS
-            ctx.printer.sendOptions = if (retry != null) SendOptions(connectTimeoutMs = 1500, statusTimeoutMs = 200) else SendOptions()
+            ctx.printer.sendOptions = if (retry != null) SendOptions(connectTimeoutMs = 1500, statusTimeoutMs = 1000) else SendOptions()
             when (body["seed"]) {
                 "empty" -> obj("users" to emptyList<Any>(), "tables" to emptyList<Any>(), "categories" to emptyList<Any>(), "items" to emptyList<Any>())
                 "fresh" -> {

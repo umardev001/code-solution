@@ -24,7 +24,11 @@ APK GitHub Actions par banti hai, kyunke is cloud container mein Android SDK nah
 
 1. **jvm**: Kotlin unit tests chalte hain. Phir server PC par chalta hai aur `tests/api-contract` ke saare tests us par chalte hain. Aakhir mein check hota hai ke Android ka backup PC server par restore ho jata hai.
 2. **apk**: web UI build hoti hai, phir signed debug APK banti hai. Saath mein check hota hai ke APK ke andar web files, fonts aur 4 ABIs ki SQLite libraries maujood hain.
-3. **emulator**: APK Android 14 ke emulator par install hoti hai aur server test mode mein start hota hai. Phir `tests/api-contract` ke saare tests phone ke server par chalte hain.
+3. **emulator**: APK Android 14 ke emulator (3 GB RAM, 2 cores, sasti phone jaisa) par install hoti hai aur server test mode mein start hota hai. Phir:
+   - `tests/api-contract` ke saare tests phone ke server par chalte hain;
+   - load test chalta hai: 30 phones, 15 tables, 50 orders/ghanta, 4 ghante ka kaam. Aam taur par yeh `--speed 60` par 4 minute mein hota hai.
+   - Natije artifact `emulator-test-results` mein milte hain: `junit.xml`, `load-test-result.json`, `memory-before.txt` / `memory-after.txt`, `screen-off.txt` aur `logcat.txt`.
+   - Load test ke dauran screen band hoti hai aur phone Doze (deep idle) mein hota hai, charger ke baghair. App battery optimization se bahar hai, jaise asli phone par **Allow** dabane ke baad.
 
 Workflow chalane ka tareeqa:
 
@@ -32,6 +36,12 @@ Workflow chalane ka tareeqa:
 2. `qrmenu/packages/android-host`, `shared`, `web`, `server-node` ya `tests/api-contract` mein koi bhi tabdeeli push karein, workflow khud chal jayega.
    - Haath se chalana ho to: left side par **"QR Menu - Android host app"** → **Run workflow** → apni branch chunein → **Run workflow**.
 3. Run khatam hone par (lagbhag 20 se 30 minute) us run ko kholein. Neeche **Artifacts** mein `IronicXsoft-QRMenu-Server-APK` hoga. Is zip ke andar `IronicXsoft-QRMenu-Server-0.1.0.apk` hai.
+
+**Asli 4 ghante ka test** (Phase 4 gate) do tareeqon se chal sakta hai:
+- **Run workflow** ke form mein `load_speed` ki jagah `1` likhein;
+- ya commit message mein `[soak]` likh kar push karein.
+
+Is run mein emulator job lagbhag 4.5 ghante chalta hai. GitHub ki had 6 ghante hai.
 
 APK fixed debug key (`app/debug.keystore`) se signed hai. Is liye nayi APK purani ke upar install ho jati hai aur restaurant ka data mehfooz rehta hai.
 

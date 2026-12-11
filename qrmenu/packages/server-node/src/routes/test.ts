@@ -19,7 +19,7 @@ export const testHandlers: HandlerMap = {
     if (body.limits?.calls_per_hour !== undefined) ctx.limits.callsPerHour = body.limits.calls_per_hour;
     ctx.printer.clear();
     ctx.printer.retryBaseMs = body.limits?.print_retry_ms ?? DEFAULT_PRINT_RETRY_MS;
-    ctx.printer.sendOptions = body.limits?.print_retry_ms !== undefined ? { connectTimeoutMs: 1500, statusTimeoutMs: 200 } : {};
+    ctx.printer.sendOptions = body.limits?.print_retry_ms !== undefined ? { connectTimeoutMs: 1500, statusTimeoutMs: 1000 } : {};
     if (body.seed === 'empty') return { users: [], tables: [], categories: [], items: [] };
     if (body.seed === 'fresh') {
       // like the very first start of a new install: Owner with PIN 1234, setup wizard needed

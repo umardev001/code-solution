@@ -62,9 +62,26 @@ if [ "${LOAD_SPEED:-0}" != "0" ]; then
   interval=$((20000 / LOAD_SPEED))
   curl -fsS -X POST -H 'content-type: application/json' -d "{\"seed\":\"demo\",\"limits\":{\"order_interval_ms\":$interval}}" "http://127.0.0.1:$PORT/api/v1/__test__/reset" > /dev/null
   adb shell dumpsys meminfo "$PKG" | grep -E "TOTAL PSS|TOTAL:" | head -2 > "$OUT/memory-before.txt" || true
+  # Section 15: the server keeps going with the screen off. Like a real phone on battery: unplugged,
+  # screen off, deep Doze, with the app on the battery-optimization whitelist (the user taps Allow).
+  if [ "${SCREEN_OFF:-1}" = "1" ]; then
+    adb shell dumpsys battery unplug || true
+    adb shell dumpsys deviceidle whitelist +"$PKG" || true
+    adb shell input keyevent KEYCODE_SLEEP || true
+    sleep 2
+    adb shell dumpsys deviceidle force-idle deep || true
+    { echo "screen: $(adb shell dumpsys power | grep -m1 -E 'mWakefulness=' | tr -d '\r')";
+      echo "doze: $(adb shell dumpsys deviceidle get deep | tr -d '\r')"; } | tee "$OUT/screen-off.txt"
+  fi
   node scripts/load-test.mjs --url "http://127.0.0.1:$PORT" --pin 1234 --hours 4 --rate 50 --phones 30 --per-table 2 \
     --speed "$LOAD_SPEED" --out "$OUT/load-test-result.json"
   adb shell dumpsys meminfo "$PKG" | grep -E "TOTAL PSS|TOTAL:" | head -2 > "$OUT/memory-after.txt" || true
+  if [ "${SCREEN_OFF:-1}" = "1" ]; then
+    echo "doze at the end: $(adb shell dumpsys deviceidle get deep | tr -d '\r')" | tee -a "$OUT/screen-off.txt"
+    adb shell dumpsys deviceidle unforce || true
+    adb shell dumpsys battery reset || true
+    adb shell input keyevent KEYCODE_WAKEUP || true
+  fi
   cat "$OUT/memory-before.txt" "$OUT/memory-after.txt" || true
   adb shell dumpsys activity services "$PKG" | grep -q "ServerService" && echo "service: still running after the load test"
 fi

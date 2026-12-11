@@ -29,6 +29,7 @@ Staff app (Android APK), load test (200 phones).
 | `docs/screenshots` | Customer, kitchen, waiter, cashier, admin ke screenshots, slip previews (`slip-*.png`), QR cards ka PDF |
 | `docs/phase2-full-day` | Phase 2 gate ka hisaab: poore din ke bills aur order lines CSV mein, Excel se match karne ke liye |
 | `docs/phase3-load` | Load test ke natije (JSON) |
+| `docs/phase4-load` | Version A (Kotlin server) ke load test ke natije |
 
 ![Kitchen board](docs/screenshots/kitchen-board.png)
 
@@ -283,6 +284,24 @@ Aakhri run (desktop app wala bundled server, Linux, `--speed 60`), `docs/phase3-
 | WebSocket drops / errors | 0 / 0 |
 | Server memory | ~150 MB |
 
+## Section 15 checklist: Phase 4 ka status
+
+Version A ka server (Kotlin) aur APK GitHub Actions par bante aur test hote hain (tafseel: [packages/android-host](packages/android-host/README.md)).
+
+| Item | Status |
+|---|---|
+| `tests/api-contract` ke saare tests Kotlin host par | ✅ PC ke JVM par **EMU_CONTRACT_JVM**; Android 14 emulator par APK ke andar wale server par **EMU_CONTRACT** |
+| Bundled web UI (APK ke andar, internet ke baghair) | ✅ `assets/web` + fonts; emulator par `/` aur saare routes chalte hain |
+| Bluetooth printing (ESC/POS raster, Urdu) | 🟡 Code mojood: paired printers ki list, SPP socket, wahi raster slips (Urdu image). Emulator mein Bluetooth nahi hota, is liye asli printer par check baaqi |
+| Setup checklist (battery, autostart, notifications, lock) | ✅ Server tab par; brand ke hisaab se autostart screen (Xiaomi, Oppo/Realme, Vivo, Infinix, Huawei, OnePlus…) |
+| Backup share + restore (Owner PIN) | ✅ Android backup PC server par restore hota hai (CI har run mein check karta hai), aur ulta bhi |
+| **Phase 4 gate**: sasti Android phone (3 GB RAM) par 15 tables, 4 ghante | 🟡 **EMU_LOAD**. Asli raftaar (4 ghante) wala run: Actions → Run workflow → `load_speed` = `1`. Asli sasti phone par baaqi |
+| Version A: phone 4 ghante screen off, server chalta rahe | 🟡 Emulator par load test screen band + Doze (deep idle) mein chalta hai: **EMU_SCREEN**. Asli phone par 4 ghante baaqi |
+| Version A: phone restart par khud start | 🟡 Code mojood (`BootReceiver`, autostart setting). Asli phone par check baaqi |
+| Version A: Xiaomi/Oppo/Vivo mein se kam az kam ek phone par test | ⬜ Aap ke paas phone par baaqi (Pilot, Phase 6) |
+| 50 orders/ghanta, 4 ghante (Version A: 30 phones) | ✅ Kotlin server (JVM), `--speed 60`: 200/200 orders, 0 errors, kitchen p95 5 ms (`docs/phase4-load/`). Emulator par: **EMU_LOAD** |
+| Urdu RTL aur fonts offline | ✅ Wahi web UI; slips ke fonts APK ke andar |
+
 ## Section 15 checklist: Phase 3 ka status
 
 | Item | Status |
@@ -292,7 +311,7 @@ Aakhri run (desktop app wala bundled server, Linux, `--speed 60`), `docs/phase3-
 | Version B: PC restart ke baad server khud start | 🟡 Code mojood (Windows login item, `--hidden`, tray). Linux build par: crash ke baad 1.3 s mein khud restart ✅. Asli Windows restart par check baaqi |
 | Firewall sahi (Private network) | 🟡 Installer rule banata hai (80, 8080, Private only) + Public network ki warning. Asli Windows par check baaqi |
 | Staff app 8 ghante screen on | 🟡 `FLAG_KEEP_SCREEN_ON` + reconnect. APK GitHub Actions par banta hai; asli phone par 8 ghante baaqi |
-| 50 orders/ghanta, 4 ghante, 200 phones | ✅ `--speed 60` run PASS (upar table) + `15-load` test har run mein. Asli raftaar (4 ghante) wala run bhi chalaya, natija Phase 4 report mein |
+| 50 orders/ghanta, 4 ghante, 200 phones | ✅ `--speed 60` run PASS (upar table) + `15-load` test har run mein. Asli raftaar (`--speed 1`) wala run ~1 ghanta chala (46 orders, 0 errors, memory 100 → 115 MB), phir container restart se ruk gaya. Poore 4 ghante restaurant ke PC par baaqi |
 | Update se pehle backup, data mehfooz | ✅ Server tests (database version aur app version dono soorton mein) |
 
 ## Section 15 checklist: Phase 2 ka status

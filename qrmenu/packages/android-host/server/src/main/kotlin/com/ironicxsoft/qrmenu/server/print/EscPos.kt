@@ -68,7 +68,8 @@ object EscPos {
 /** permanent = retrying will never help (e.g. unsupported connection) */
 class PrintError(message: String, val permanent: Boolean = false) : Exception(message)
 
-class SendOptions(var connectTimeoutMs: Int = 3000, var ioTimeoutMs: Int = 15000, var statusTimeoutMs: Int = 500)
+/** statusTimeoutMs: a phone on WiFi can take longer than a PC on a cable to hear the paper sensor */
+class SendOptions(var connectTimeoutMs: Int = 3000, var ioTimeoutMs: Int = 15000, var statusTimeoutMs: Int = 1000)
 
 object Lan {
     private val ADDRESS = Regex("^([A-Za-z0-9.-]+)(?::(\\d{1,5}))?$")
@@ -107,6 +108,8 @@ object Lan {
                 val buf = ByteArray(16)
                 val n = try { inp.read(buf) } catch (_: SocketTimeoutException) { 0 }
                 if (n > 0 && EscPos.paperStatus(buf[n - 1].toInt() and 0xff) == "out") throw PrintError("Printer $host:$port: paper khatam (paper out)")
+                // like the Node server: a printer that hangs up after the status question did not print
+                if (n < 0) throw PrintError("Printer $host:$port closed the connection")
                 socket.soTimeout = opts.ioTimeoutMs
                 out.write(data)
                 out.flush()
