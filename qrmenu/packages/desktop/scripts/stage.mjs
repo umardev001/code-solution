@@ -16,12 +16,12 @@ import { execSync } from 'node:child_process';
 import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { createRequire } from 'node:module';
 import { build } from 'esbuild';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const root = join(here, '..');
 const pkgs = join(root, '..');
-const repo = join(pkgs, '..');
 const app = join(root, 'app');
 const json = (p) => JSON.parse(readFileSync(p, 'utf8'));
 
@@ -58,7 +58,14 @@ if (nodeMajor < 20) throw new Error(`Node ${process.versions.node} is too old: b
 cpSync(process.execPath, join(app, 'runtime', process.platform === 'win32' ? 'qrmenu-node.exe' : 'qrmenu-node'));
 
 const desktop = json(join(root, 'package.json'));
-const installed = (name) => json(join(repo, 'node_modules', name, 'package.json')).version;
+// the versions the server is tested with (resolved like the server resolves them)
+const fromServer = createRequire(join(pkgs, 'server-node/package.json'));
+const installed = (name) => {
+  // walk up from the package's main file to its package.json (sharp does not export ./package.json)
+  let dir = dirname(fromServer.resolve(name));
+  while (!existsSync(join(dir, 'package.json')) || json(join(dir, 'package.json')).name !== name) dir = dirname(dir);
+  return json(join(dir, 'package.json')).version;
+};
 writeFileSync(
   join(app, 'package.json'),
   JSON.stringify(
