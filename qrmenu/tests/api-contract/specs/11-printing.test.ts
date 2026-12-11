@@ -89,6 +89,9 @@ describe('KOT routing (drinks to bar, food to kitchen)', () => {
     expect(b).toMatchObject({ width: 384, cut: true });
     expect(k.height).toBeGreaterThan(200);
 
+    // the printer has the bytes; the job is marked done a moment later (slow phones: Android emulator)
+    await waitJob((j) => j.kind === 'kot' && j.printer_id === kitchen.id && j.status === 'done');
+    await waitJob((j) => j.kind === 'kot' && j.printer_id === bar.id && j.status === 'done');
     const list = await jobs('?kind=kot');
     const kot = list.jobs.find((j) => j.printer_id === kitchen.id)!;
     const barKot = list.jobs.find((j) => j.printer_id === bar.id)!;

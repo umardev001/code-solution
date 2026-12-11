@@ -424,7 +424,12 @@ describe('cancel one item, CANCEL KOT', () => {
     expectError(await post(`/orders/${o.id}/items/${kheer.id}/cancel`, { reason: 'again' }, { token: cashier }), 'CONFLICT');
 
     await sink.waitForJobs(2);
-    const cancelKot = (await kots()).find((j) => j.slip.title.startsWith('CANCEL'))!;
+    // the printer has the bytes; the job is marked done a moment later (slow phones: Android emulator)
+    let cancelKot = (await kots()).find((j) => j.slip.title.startsWith('CANCEL'))!;
+    for (let i = 0; i < 100 && cancelKot.status !== 'done'; i++) {
+      await new Promise((r) => setTimeout(r, 60));
+      cancelKot = (await kots()).find((j) => j.slip.title.startsWith('CANCEL'))!;
+    }
     expect(cancelKot.status).toBe('done');
     const text = slipText(cancelKot.slip);
     expect(text).toContain('CANCEL');
