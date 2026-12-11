@@ -73,8 +73,10 @@ if [ "${LOAD_SPEED:-0}" != "0" ]; then
     { echo "screen: $(adb shell dumpsys power | grep -m1 -E 'mWakefulness=' | tr -d '\r')";
       echo "doze: $(adb shell dumpsys deviceidle get deep | tr -d '\r')"; } | tee "$OUT/screen-off.txt"
   fi
+  # keep going after a failed load test: the memory / Doze / service checks below still matter
+  load_rc=0
   node scripts/load-test.mjs --url "http://127.0.0.1:$PORT" --pin 1234 --hours 4 --rate 50 --phones 30 --per-table 2 \
-    --speed "$LOAD_SPEED" --out "$OUT/load-test-result.json"
+    --speed "$LOAD_SPEED" --out "$OUT/load-test-result.json" || load_rc=$?
   adb shell dumpsys meminfo "$PKG" | grep -E "TOTAL PSS|TOTAL:" | head -2 > "$OUT/memory-after.txt" || true
   if [ "${SCREEN_OFF:-1}" = "1" ]; then
     echo "doze at the end: $(adb shell dumpsys deviceidle get deep | tr -d '\r')" | tee -a "$OUT/screen-off.txt"
@@ -83,5 +85,11 @@ if [ "${LOAD_SPEED:-0}" != "0" ]; then
     adb shell input keyevent KEYCODE_WAKEUP || true
   fi
   cat "$OUT/memory-before.txt" "$OUT/memory-after.txt" || true
-  adb shell dumpsys activity services "$PKG" | grep -q "ServerService" && echo "service: still running after the load test"
+  if adb shell dumpsys activity services "$PKG" | grep -q "ServerService"; then
+    echo "service: still running after the load test"
+  else
+    echo "service: NOT running after the load test"
+    load_rc=1
+  fi
+  [ "$load_rc" = "0" ] || exit "$load_rc"
 fi

@@ -385,12 +385,19 @@ async function main() {
   for (let n = 0; n < total; n++) {
     await sleep(interval * between(0.6, 1.4));
     let placed = false;
-    for (let attempt = 0; attempt < 10 && !placed; attempt++) {
+    // Every table can be busy eating or waiting for its food (real speed: many minutes). That is the
+    // simulated restaurant being full, not a server fault: wait for a table (up to 30 simulated
+    // minutes) instead of dropping the order.
+    const giveUp = Date.now() + simMin(30) + 10_000;
+    let waited = false;
+    while (!placed && Date.now() < giveUp) {
       let table = tables.filter((t) => t.state === 'seated' && !t.busy && t.orders.length < t.wantOrders && (t.notBefore ?? 0) <= Date.now());
       if (!table.length) {
         const free = tables.filter((t) => t.state === 'free');
         if (!free.length) {
-          await sleep(1000); // every table is busy: wait for one to pay
+          if (!waited) m.capacityWaits = (m.capacityWaits ?? 0) + 1;
+          waited = true;
+          await sleep(Math.max(1000, simMin(0.25))); // every table is busy: wait for one to pay
           continue;
         }
         const t = pick(free);
@@ -399,7 +406,7 @@ async function main() {
       }
       placed = await placeOrder(pick(table));
     }
-    if (!placed) err('capacity', 'no table could order (all busy or waiting)');
+    if (!placed) err('capacity', 'no table could order for 30 minutes (all busy or waiting)');
     if (Date.now() - lastReport > 10_000) {
       lastReport = Date.now();
       console.log(`  ${m.ordersPlaced}/${total} orders, ${m.ordersServed} served, ${m.bills} bills, ${m.errors.length} errors, kitchen p95 ${pct(m.kitchenDelivery, 95)} ms`);
@@ -446,6 +453,8 @@ async function main() {
       menu_load: { p50: pct(m.menuLoad, 50), p95: pct(m.menuLoad, 95), max: pct(m.menuLoad, 100) },
     },
     websocket_drops: m.wsDrops,
+    /** times the simulated restaurant was full and the next order waited for a table (not an error) */
+    full_restaurant_waits: m.capacityWaits ?? 0,
     errors: m.errors.length,
     error_samples: m.errors.slice(0, 20),
   };

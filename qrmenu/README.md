@@ -290,16 +290,16 @@ Version A ka server (Kotlin) aur APK GitHub Actions par bante aur test hote hain
 
 | Item | Status |
 |---|---|
-| `tests/api-contract` ke saare tests Kotlin host par | ✅ PC ke JVM par **EMU_CONTRACT_JVM**; Android 14 emulator par APK ke andar wale server par **EMU_CONTRACT** |
+| `tests/api-contract` ke saare tests Kotlin host par | ✅ PC ke JVM par **140/140** (CI job "Kotlin server on the JVM"); Android 14 emulator (3 GB RAM, 2 cores) par APK ke andar wale server par bhi **140/140** (CI run 48816671886) |
 | Bundled web UI (APK ke andar, internet ke baghair) | ✅ `assets/web` + fonts; emulator par `/` aur saare routes chalte hain |
 | Bluetooth printing (ESC/POS raster, Urdu) | 🟡 Code mojood: paired printers ki list, SPP socket, wahi raster slips (Urdu image). Emulator mein Bluetooth nahi hota, is liye asli printer par check baaqi |
 | Setup checklist (battery, autostart, notifications, lock) | ✅ Server tab par; brand ke hisaab se autostart screen (Xiaomi, Oppo/Realme, Vivo, Infinix, Huawei, OnePlus…) |
 | Backup share + restore (Owner PIN) | ✅ Android backup PC server par restore hota hai (CI har run mein check karta hai), aur ulta bhi |
-| **Phase 4 gate**: sasti Android phone (3 GB RAM) par 15 tables, 4 ghante | 🟡 **EMU_LOAD**. Asli raftaar (4 ghante) wala run: Actions → Run workflow → `load_speed` = `1`. Asli sasti phone par baaqi |
-| Version A: phone 4 ghante screen off, server chalta rahe | 🟡 Emulator par load test screen band + Doze (deep idle) mein chalta hai: **EMU_SCREEN**. Asli phone par 4 ghante baaqi |
+| **Phase 4 gate**: sasti Android phone (3 GB RAM) par 15 tables, 4 ghante | 🟡 Emulator (3 GB RAM) par **asli raftaar, 4 ghante 35 minute**: 198 orders, 198 served, 97 bill paid, 0 missing, 0 double, kitchen p95 51 ms, phone status 1188/1188, 0 WebSocket drop. Us run ko script ne "FAIL" kaha kyun ke 2 dafa saari 15 tables bhari thin aur script ne 10 second se zyada intezar nahi kiya: yeh test script ki ghalti thi (ab woh table khaali hone ka intezar karta hai). Asli sasti phone par baaqi |
+| Version A: phone 4 ghante screen off, server chalta rahe | 🟡 Emulator par screen band (`mWakefulness=Asleep`) + Doze `IDLE`, charger nikla hua: 4½ ghante server ne har order liya (upar wala run). Asli phone par 4 ghante baaqi |
 | Version A: phone restart par khud start | 🟡 Code mojood (`BootReceiver`, autostart setting). Asli phone par check baaqi |
 | Version A: Xiaomi/Oppo/Vivo mein se kam az kam ek phone par test | ⬜ Aap ke paas phone par baaqi (Pilot, Phase 6) |
-| 50 orders/ghanta, 4 ghante (Version A: 30 phones) | ✅ Kotlin server (JVM), `--speed 60`: 200/200 orders, 0 errors, kitchen p95 5 ms (`docs/phase4-load/`). Emulator par: **EMU_LOAD** |
+| 50 orders/ghanta, 4 ghante (Version A: 30 phones) | ✅ Kotlin server (JVM), `--speed 60`: 200/200 orders, 0 errors, kitchen p95 5 ms (`docs/phase4-load/`). Emulator par asli raftaar se 4 ghante: 198 orders, sab served, 0 missing (upar dekhein) |
 | Urdu RTL aur fonts offline | ✅ Wahi web UI; slips ke fonts APK ke andar |
 
 ## Section 15 checklist: Phase 3 ka status
