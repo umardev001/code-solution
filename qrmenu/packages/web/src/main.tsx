@@ -16,10 +16,10 @@ import { AuthProvider, RequireStaff } from './lib/auth';
 import { CustomerMenu } from './pages/customer/CustomerMenu';
 import { Login } from './pages/staff/Login';
 import { Home } from './pages/staff/Home';
-import { CashierPlaceholder } from './pages/staff/Cashier';
 // staff screens load on demand, so a customer's phone downloads only the menu
 const KitchenBoard = lazy(() => import('./pages/kitchen/KitchenBoard').then((m) => ({ default: m.KitchenBoard })));
 const WaiterScreen = lazy(() => import('./pages/waiter/WaiterScreen').then((m) => ({ default: m.WaiterScreen })));
+const CashierScreen = lazy(() => import('./pages/cashier/CashierScreen').then((m) => ({ default: m.CashierScreen })));
 const AdminLayout = lazy(() => import('./pages/admin/AdminLayout').then((m) => ({ default: m.AdminLayout })));
 
 function App() {
@@ -49,14 +49,14 @@ function App() {
         path="/cashier"
         element={
           <RequireStaff any={['bill.manage']}>
-            <CashierPlaceholder />
+            <CashierScreen />
           </RequireStaff>
         }
       />
       <Route
         path="/admin/*"
         element={
-          <RequireStaff any={['menu.edit', 'tables.manage', 'staff.manage', 'settings.manage', 'system.info']}>
+          <RequireStaff any={['menu.edit', 'tables.manage', 'staff.manage', 'settings.manage', 'system.info', 'reports.all_days']}>
             <AdminLayout />
           </RequireStaff>
         }

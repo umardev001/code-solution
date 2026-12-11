@@ -1,7 +1,7 @@
 /** Today at a glance: orders, sales so far, busy tables, live order feed. */
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router';
-import { BILLABLE_ORDER_STATUSES, pickLang, type Order } from '@qrmenu/shared';
+import { BILLABLE_ORDER_STATUSES, pickLang, type BusinessDay, type Order } from '@qrmenu/shared';
 import { api } from '../../lib/api';
 import { useAuth } from '../../lib/auth';
 import { useI18n, type TKey } from '../../lib/i18n';
@@ -22,8 +22,22 @@ export function Dashboard() {
       .catch(() => undefined);
   }, [session]);
 
+  // sales = paid bills of the open business day (refreshed when a bill changes)
+  const [day, setDay] = useState<BusinessDay | null>(null);
+  const [billTick, setBillTick] = useState(0);
+  useEffect(() => {
+    if (!can('bill.manage')) return;
+    api
+      .get<{ day: BusinessDay | null }>('/days/current', { token: session!.token })
+      .then((r) => setDay(r.day))
+      .catch(() => undefined);
+  }, [session, can, billTick, feed.orders.length]);
+  useEffect(() => {
+    const h = setInterval(() => setBillTick((x) => x + 1), 30_000);
+    return () => clearInterval(h);
+  }, []);
   const billable = feed.orders.filter((o) => BILLABLE_ORDER_STATUSES.includes(o.status));
-  const sales = billable.reduce((s, o) => s + o.total, 0);
+  const sales = day?.totals.total ?? 0;
   const active = feed.orders.filter((o) => ['pending_approval', 'new', 'preparing', 'ready'].includes(o.status)).length;
   const busy = feed.tables.filter((x) => x.status !== 'free').length;
   const recent = [...feed.orders].sort((a, b) => b.created_at - a.created_at).slice(0, 12);
@@ -95,6 +109,7 @@ export function Dashboard() {
             {[
               ['/kitchen', 'kitchen', 'kitchen.title'],
               ['/waiter', 'grid', 'waiter.tables'],
+              ['/cashier', 'receipt', 'admin.cashierScreen'],
               ['/admin/tables', 'print', 'admin.printQr'],
             ].map(([to, icon, key]) => (
               <Link key={to} to={to} className="flex items-center gap-3 rounded-xl bg-stone-50 px-3 py-2.5 text-sm font-medium ring-1 ring-stone-200 hover:bg-brand-50">

@@ -1,6 +1,6 @@
 /** Top bar used by the kitchen, waiter, cashier and admin screens. */
 import type { ReactNode } from 'react';
-import { Link } from 'react-router';
+import { Link, useLocation } from 'react-router';
 import { useAuth } from '../lib/auth';
 import { useI18n, type TKey } from '../lib/i18n';
 import type { LiveStatus } from '../lib/live';
@@ -9,9 +9,11 @@ import { cx, Icon, LangButton, LiveDot } from './ui';
 export function StaffShell({ title, live, actions, children, dark, nav }: { title: ReactNode; live?: LiveStatus; actions?: ReactNode; children: ReactNode; dark?: boolean; nav?: ReactNode }) {
   const { session, logout, can } = useAuth();
   const { t } = useI18n();
+  const here = useLocation().pathname;
   const links: { to: string; label: string; show: boolean }[] = [
     { to: '/kitchen', label: t('kitchen.title'), show: can('orders.kitchen_status') },
     { to: '/waiter', label: t('waiter.tables'), show: can('orders.serve') },
+    { to: '/cashier', label: t('cashier.title'), show: can('bill.manage') },
     { to: '/admin', label: 'Admin', show: can('menu.edit') },
   ];
   return (
@@ -24,7 +26,7 @@ export function StaffShell({ title, live, actions, children, dark, nav }: { titl
         {live && <LiveDot status={live} />}
         <nav className="ms-2 hidden gap-1 md:flex">
           {links
-            .filter((l) => l.show)
+            .filter((l) => l.show && !here.startsWith(l.to))
             .map((l) => (
               <Link key={l.to} to={l.to} className={cx('rounded-lg px-3 py-1.5 text-sm font-medium', dark ? 'text-stone-300 hover:bg-stone-800' : 'text-stone-600 hover:bg-stone-100')}>
                 {l.label}

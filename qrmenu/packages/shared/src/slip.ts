@@ -135,23 +135,35 @@ function header(b: SlipBlock[], r: SlipRestaurant, lang: SlipLang): void {
   if (contact) b.push({ t: 'text', text: contact, size: 'sm', align: 'center' });
 }
 
-const totalRow = (label: string, amount: string, opts: { bold?: boolean; size?: 'sm' | 'md' | 'lg' | 'xl' } = {}): SlipBlock => ({
-  t: 'row',
-  size: opts.size ?? 'md',
-  bold: opts.bold,
-  cols: [{ text: label, w: 0.6 }, { text: amount, w: 0.4, align: 'right' }],
-});
+/** Label + amount row. On 58 mm paper the label gets more room and the big TOTAL steps down a size so it fits on one line. */
+const paperRow = (label: string, amount: string, opts: { bold?: boolean; size?: 'sm' | 'md' | 'lg' | 'xl'; paper?: PaperWidth } = {}): SlipBlock => {
+  const narrow = opts.paper === 58;
+  const big = opts.size === 'xl';
+  const lw = !narrow ? 0.6 : big ? 0.4 : 0.66;
+  return {
+    t: 'row',
+    size: narrow ? (big ? 'lg' : 'sm') : (opts.size ?? 'md'),
+    bold: opts.bold,
+    cols: [{ text: label, w: lw }, { text: amount, w: 1 - lw, align: 'right' }],
+  };
+};
 
 /** Customer bill: header, bill no / time / table / waiter / cashier, lines, totals, payments, footer. */
 export function buildBillSlip(i: BillSlipInput): SlipDoc {
   const { bill, lang } = i;
   const wide = i.paper === 80;
   const b: SlipBlock[] = [];
+  const totalRow = (label: string, amount: string, opts: { bold?: boolean; size?: 'sm' | 'md' | 'lg' | 'xl' } = {}) => paperRow(label, amount, { ...opts, paper: i.paper });
   header(b, i.restaurant, lang);
   b.push({ t: 'line', style: 'solid' });
   if (bill.status === 'void') b.push({ t: 'text', text: 'VOID', size: 'xl', bold: true, align: 'center', invert: true });
   if (i.copy) b.push({ t: 'text', text: 'COPY', size: 'md', bold: true, align: 'center', invert: true });
-  b.push({ t: 'row', size: 'md', bold: true, cols: [{ text: `Bill # ${bill.bill_no}`, w: 0.45 }, { text: formatSlipTime(i.printed_at ?? bill.created_at, i.utc_offset_minutes), w: 0.55, align: 'right' }] });
+  b.push({
+    t: 'row',
+    size: wide ? 'md' : 'sm',
+    bold: true,
+    cols: [{ text: `Bill # ${bill.bill_no}`, w: wide ? 0.45 : 0.35 }, { text: formatSlipTime(i.printed_at ?? bill.created_at, i.utc_offset_minutes), w: wide ? 0.55 : 0.65, align: 'right' }],
+  });
   const where = bill.table_label ? `Table ${bill.table_label}` : bill.order_type === 'delivery' ? 'Delivery' : 'Takeaway';
   b.push({ t: 'row', size: 'sm', cols: [{ text: where, w: 0.4 }, { text: `Order # ${bill.order_nos.join(', ')}`, w: 0.6, align: 'right' }] });
   b.push({
@@ -265,7 +277,7 @@ export function buildDayReportSlip(i: DayReportSlipInput): SlipDoc {
   const { day } = i;
   const t = day.totals;
   const tm = (ms: number | null) => (ms === null ? '-' : formatSlipTime(ms, i.utc_offset_minutes));
-  const r = (label: string, value: string, opts: { bold?: boolean; size?: 'sm' | 'md' | 'lg' } = {}) => totalRow(label, value, opts);
+  const r = (label: string, value: string, opts: { bold?: boolean; size?: 'sm' | 'md' | 'lg' } = {}) => paperRow(label, value, { ...opts, paper: i.paper });
   const b: SlipBlock[] = [
     { t: 'text', text: day.closed_at ? 'DAY CLOSE  Z-REPORT' : 'DAY REPORT (OPEN)', size: 'lg', bold: true, align: 'center', invert: true },
     { t: 'text', text: i.restaurant_name, size: 'md', bold: true, align: 'center' },

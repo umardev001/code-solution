@@ -131,6 +131,13 @@ export function SettingsAdmin() {
           <Field label={t('admin.billFooter')}>
             <Input value={f.bill_footer} onChange={(e) => set('bill_footer', e.target.value)} />
           </Field>
+          <Field label={t('admin.slipLang')}>
+            <Select value={f.slip_lang} onChange={(e) => set('slip_lang', e.target.value as Form['slip_lang'])}>
+              <option value="both">{t('slip.both')}</option>
+              <option value="en">{t('slip.en')}</option>
+              <option value="ur">{t('slip.ur')}</option>
+            </Select>
+          </Field>
         </Card>
 
         <Card className="grid content-start gap-3 p-4">

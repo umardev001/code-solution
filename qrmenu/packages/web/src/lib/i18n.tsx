@@ -1,8 +1,9 @@
 /** English / Urdu UI text. Urdu switches the whole page to right-to-left. */
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 import type { Lang } from '@qrmenu/shared';
+import { enBilling, urBilling } from './i18n-billing';
 
-const en = {
+const enBase = {
   'app.name': 'QR Menu',
   'common.cancel': 'Cancel',
   'common.save': 'Save',
@@ -140,8 +141,6 @@ const en = {
   'waiter.tableFreed': "Table is free now",
   'home.subtitle': "Offline QR ordering for your restaurant. Staff: log in with your PIN.",
   'cashier.title': "Cashier",
-  'cashier.soon': "Billing comes in the next update",
-  'cashier.soonText': "Bills, discounts, payments and receipt printing are part of Phase 2. For now use the Tables screen to follow orders.",
   'admin.title': "Admin",
   'admin.dashboard': "Dashboard",
   'admin.menu': "Menu",
@@ -153,7 +152,7 @@ const en = {
   'admin.salesToday': "Sales today",
   'admin.activeOrders': "In the kitchen",
   'admin.busyTables': "Busy tables",
-  'admin.salesNote': "Sales = total of accepted orders before tax. Full bills and reports come in Phase 2.",
+  'admin.salesNote': "Sales today = paid bills of the open business day (after discount, with tax and service charge).",
   'admin.recentOrders': "Latest orders",
   'admin.screens': "Screens",
   'admin.printQr': "Print QR cards",
@@ -253,9 +252,11 @@ const en = {
   'admin.unblock': "Unblock",
 };
 
+const en = { ...enBase, ...enBilling };
 type Key = keyof typeof en;
 
 const ur: Partial<Record<Key, string>> = {
+  ...urBilling,
   'app.name': 'کیو آر مینو',
   'common.cancel': 'منسوخ',
   'common.save': 'محفوظ کریں',
@@ -393,8 +394,6 @@ const ur: Partial<Record<Key, string>> = {
   'waiter.tableFreed': "ٹیبل اب خالی ہے",
   'home.subtitle': "آپ کے ریسٹورنٹ کے لیے آف لائن کیو آر آرڈرنگ۔ اسٹاف: اپنے پن سے لاگ اِن کریں۔",
   'cashier.title': "کیشیئر",
-  'cashier.soon': "بلنگ اگلی اپ ڈیٹ میں آئے گی",
-  'cashier.soonText': "بل، ڈسکاؤنٹ، ادائیگی اور رسید پرنٹنگ فیز 2 میں ہیں۔ ابھی آرڈر دیکھنے کے لیے ٹیبلز اسکرین استعمال کریں۔",
   'admin.title': "ایڈمن",
   'admin.dashboard': "ڈیش بورڈ",
   'admin.menu': "مینو",
@@ -406,7 +405,7 @@ const ur: Partial<Record<Key, string>> = {
   'admin.salesToday': "آج کی سیل",
   'admin.activeOrders': "کچن میں",
   'admin.busyTables': "بھری ٹیبلیں",
-  'admin.salesNote': "سیل = منظور شدہ آرڈرز کا کل، ٹیکس سے پہلے۔ مکمل بل اور رپورٹس فیز 2 میں۔",
+  'admin.salesNote': "آج کی سیل = موجودہ کاروباری دن کے ادا شدہ بل (رعایت کے بعد، ٹیکس اور سروس چارج سمیت)۔",
   'admin.recentOrders': "تازہ آرڈر",
   'admin.screens': "اسکرینیں",
   'admin.printQr': "کیو آر کارڈ پرنٹ کریں",

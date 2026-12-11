@@ -1,0 +1,24 @@
+﻿IronicXsoft QR Menu - Sales summary,business day opened 2026-12-11 06:21
+
+Metric,Value
+Orders,75
+Cancelled orders,8
+Cancelled amount (Rs),31290.00
+Bills (paid),34
+Void bills,1
+Gross sales (Rs),305470.00
+Discount (Rs),7886.50
+Service charge (Rs),14879.18
+Tax (Rs),49994.03
+Rounding (Rs),18.29
+Net sales (Rs),362475.00
+Average bill (Rs),10661.03
+Payments: cash (Rs),221237.00
+Payments: card (Rs),90798.00
+Payments: jazzcash (Rs),0.00
+Payments: easypaisa (Rs),44565.00
+Payments: bank (Rs),5875.00
+Payments total (Rs),362475.00
+
+Day opened,Day closed,Bills,Net sales (Rs)
+2026-12-11 06:21,2026-12-11 06:21,34,362475.00

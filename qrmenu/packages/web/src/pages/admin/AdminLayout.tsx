@@ -11,12 +11,16 @@ import { TablesAdmin } from './TablesAdmin';
 import { StaffAdmin } from './StaffAdmin';
 import { SettingsAdmin } from './SettingsAdmin';
 import { SystemAdmin } from './SystemAdmin';
+import { PrintersAdmin } from './PrintersAdmin';
+import { ReportsAdmin } from './ReportsAdmin';
 
 const SECTIONS: { path: string; key: TKey; icon: string; perm: Permission; el: React.ReactNode }[] = [
-  { path: '', key: 'admin.dashboard', icon: 'chart', perm: 'orders.view', el: <Dashboard /> },
+  { path: '', key: 'admin.dashboard', icon: 'grid', perm: 'orders.view', el: <Dashboard /> },
+  { path: 'reports', key: 'admin.reports', icon: 'chart', perm: 'reports.all_days', el: <ReportsAdmin /> },
   { path: 'menu', key: 'admin.menu', icon: 'menu', perm: 'menu.edit', el: <MenuAdmin /> },
   { path: 'tables', key: 'admin.tables', icon: 'qr', perm: 'tables.manage', el: <TablesAdmin /> },
   { path: 'staff', key: 'admin.staff', icon: 'staff', perm: 'staff.manage', el: <StaffAdmin /> },
+  { path: 'printers', key: 'admin.printers', icon: 'print', perm: 'settings.manage', el: <PrintersAdmin /> },
   { path: 'settings', key: 'admin.settings', icon: 'settings', perm: 'settings.manage', el: <SettingsAdmin /> },
   { path: 'system', key: 'admin.system', icon: 'server', perm: 'system.info', el: <SystemAdmin /> },
 ];
