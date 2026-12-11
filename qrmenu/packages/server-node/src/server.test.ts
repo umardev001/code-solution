@@ -229,7 +229,7 @@ describe('slip raster (Section 12: image printing, 58 mm = 384 dots, 80 mm = 576
       paper: 80,
       lang: 'ur',
       order: { day_no: 1, table_label: '1', type: 'dine_in', source: 'qr', created_by_name: null, created_at: 0, note: '', is_addon: false },
-      items: [{ id: 'x', item_id: 'i', name_en: 'Kheer', name_ur: 'کھیر', variant: null, addons: [], unit_price: 1, qty: 1, note: 'کم میٹھا', line_total: 1, cancelled: false, cancel_reason: null }],
+      items: [{ id: 'x', item_id: 'i', name_en: 'Kheer', name_ur: 'کھیر', variant: null, addons: [], unit_price: 1, qty: 1, note: 'کم میٹھا', line_total: 1, cancelled: false, cancel_reason: null, station: '', ready_at: null }],
       printer_name: 'K',
       utc_offset_minutes: 0,
     });
@@ -448,5 +448,42 @@ describe('backups (Phase 3, spec Section 9)', () => {
     } finally {
       await s.close();
     }
+  });
+});
+
+describe('error log (Phase 6 support page)', () => {
+  it('keeps errors across a restart in <data>/logs/errors.jsonl and rotates at 1 MB', async () => {
+    const { ErrorLog } = await import('./errorlog.js');
+    const dir = tmp();
+    const a = new ErrorLog(dir);
+    a.add('GET /api/v1/orders', new TypeError('boom'), 'error', 1000);
+    a.add('print', 'paper out', 'warn', 2000);
+    const b = new ErrorLog(dir);
+    expect(b.newest(5).map((e) => [e.where, e.level, e.message.split(' (at')[0]])).toEqual([
+      ['print', 'warn', 'paper out'],
+      ['GET /api/v1/orders', 'error', 'TypeError: boom'],
+    ]);
+    // the place in our code is kept, without the PC's folder names
+    expect(b.newest(5)[1].message).toMatch(/\(at src\/server\.test\.ts:\d+\)$/);
+    // a long message is cut; the file is moved aside at 1 MB
+    const big = 'x'.repeat(5000);
+    for (let i = 0; i < 260; i++) b.add('test', big, 'error', 3000 + i);
+    expect(b.entries.length).toBe(200);
+    expect(b.entries[0].message.length).toBe(500);
+    for (let i = 0; i < 2100; i++) b.add('test', big);
+    const files = b.files().map((f) => f.name).sort();
+    expect(files).toEqual(['errors.1.jsonl', 'errors.jsonl']);
+    for (const f of b.files()) expect(f.data.length).toBeLessThan(1.1 * 1024 * 1024);
+    // a broken file never stops the server
+    writeFileSync(join(dir, 'logs', 'errors.jsonl'), 'not json\n');
+    expect(new ErrorLog(dir).entries).toEqual([]);
+  });
+
+  it('an in-memory server (tests) writes no file', async () => {
+    const { ErrorLog } = await import('./errorlog.js');
+    const log = new ErrorLog(null);
+    log.add('x', 'y');
+    expect(log.files()).toEqual([]);
+    expect(log.newest(1)[0].message).toBe('y');
   });
 });

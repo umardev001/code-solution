@@ -216,6 +216,7 @@ object Backup {
         } catch (e: Exception) {
             ctx.backup.extraError = "Could not copy to $extra: ${e.message}"
             if (ctx.config.logger) System.err.println("[backup] ${ctx.backup.extraError}")
+            logError(ctx, "backup", ctx.backup.extraError, "warn")
         }
     }
 
@@ -238,6 +239,7 @@ object Backup {
         create(ctx, reason)
     } catch (e: Exception) {
         if (ctx.config.logger) System.err.println("[backup] $reason backup failed: $e")
+        logError(ctx, "backup ($reason)", e)
         null
     }
 

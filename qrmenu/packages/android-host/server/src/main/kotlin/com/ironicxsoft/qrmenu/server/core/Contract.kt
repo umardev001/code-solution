@@ -44,6 +44,7 @@ object Contract {
     val backup: JMap by lazy { json.map("backup") }
     /** license public key (may be empty: trial only), key prefix, trial days */
     val license: JMap by lazy { json.map("license") }
+    val release: JMap by lazy { json.map("release") }
 
     val endpoints: List<Endpoint> by lazy {
         json.list("endpoints").map { e ->

@@ -22,6 +22,8 @@ import { migrate, openDatabase, schemaVersion, type DB } from './db.js';
 import { touchLicense } from './license.js';
 import { LATEST_SCHEMA_VERSION } from './migrations.js';
 import { ApiError } from './errors.js';
+import { ErrorLog, logError } from './errorlog.js';
+import { newUpdateState } from './update.js';
 import { Hub, type HubClient } from './hub.js';
 import { getUserRow, touchDevice } from './repo/misc.js';
 import { getSessionRow, getTableRow, sessionClosedSince, type SessionRow } from './repo/tables.js';
@@ -31,6 +33,7 @@ import { billingHandlers } from './routes/billing.js';
 import { printingHandlers } from './routes/printing.js';
 import { publicHandlers } from './routes/public.js';
 import { runCallExpiry, staffHandlers } from './routes/staff.js';
+import { supportHandlers } from './routes/support.js';
 import { systemHandlers } from './routes/system.js';
 import { testHandlers } from './routes/test.js';
 import type { CustomerAuth, HandlerMap, StaffAuth } from './routes/types.js';
@@ -45,7 +48,7 @@ export { loadConfig, type ServerConfig } from './config.js';
 export { seedDemo, wipeData, DEFAULT_OWNER_PIN } from './seed.js';
 export type { Ctx } from './context.js';
 
-const HANDLERS: HandlerMap = { ...publicHandlers, ...staffHandlers, ...billingHandlers, ...printingHandlers, ...adminHandlers, ...systemHandlers, ...testHandlers };
+const HANDLERS: HandlerMap = { ...publicHandlers, ...staffHandlers, ...billingHandlers, ...printingHandlers, ...adminHandlers, ...systemHandlers, ...supportHandlers, ...testHandlers };
 
 export interface QrMenuServer {
   app: FastifyInstance;
@@ -168,6 +171,8 @@ export async function createServer(overrides: Partial<ServerConfig> & { inMemory
     printer: undefined as unknown as PrintQueue,
     backup: newBackupState(),
     hostStatus: null,
+    errors: new ErrorLog(overrides.inMemory ? null : config.dataDir),
+    update: newUpdateState(),
   };
   ctx.printer = new PrintQueue(ctx);
   touchLicense(ctx);
@@ -200,6 +205,7 @@ export async function createServer(overrides: Partial<ServerConfig> & { inMemory
       return reply.code(400).send({ error: { code: 'VALIDATION_ERROR', message: e.message } });
     }
     req.log.error(err);
+    logError(ctx, `${req.method} ${req.routeOptions?.url ?? req.url.split('?')[0]}`, err);
     return reply.code(500).send({ error: { code: 'INTERNAL', message: 'Something went wrong on the server' } });
   });
 
@@ -305,11 +311,18 @@ export async function createServer(overrides: Partial<ServerConfig> & { inMemory
         runCallExpiry(ctx);
       } catch (e) {
         app.log.error(e);
+        logError(ctx, 'calls', e);
       }
     }, 30_000),
     // spec Section 9: backup every 2 hours (checked every minute)
     setInterval(() => {
-      if (!overrides.inMemory) runAutoBackup(ctx);
+      if (!overrides.inMemory) {
+        try {
+          runAutoBackup(ctx);
+        } catch (e) {
+          logError(ctx, 'backup', e);
+        }
+      }
     }, 60_000),
   ];
   for (const t of timers) t.unref();

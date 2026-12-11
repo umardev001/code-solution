@@ -4,7 +4,7 @@ Offline restaurant QR ordering system: customer table par lagi QR scan karta hai
 WiFi par menu khulta hai, order seedha kitchen screen par jata hai. **Internet ki zaroorat nahi.**
 
 Is repo mein **Version B (Desktop + Mobile): Phase 0, 1, 2 aur 3**, **Version A (Mobile Only): Phase 4**
-aur dono versions ke **v1 features: Phase 5** (spec Section 14) hain. Version A mein poora server ek Android phone ke andar chalta hai: [packages/android-host](packages/android-host/README.md).
+dono versions ke **v1 features: Phase 5**, aur **Pilot ki tayyari: Phase 6** (spec Section 14) hain. Version A mein poora server ek Android phone ke andar chalta hai: [packages/android-host](packages/android-host/README.md).
 
 Version B ke phases:
 Phase 1 = QR ordering, kitchen, waiter, admin. Phase 2 = bill, discount, tax, service charge, payments,
@@ -13,6 +13,8 @@ Phase 3 = Windows tray app + installer (firewall rule), pehli dafa ka setup wiza
 Staff app (Android APK), load test (200 phones).
 Phase 5 = table transfer/merge, takeaway/delivery, har item ka alag tick (KDS) + stations, CANCEL KOT,
 customer ka running bill, ghanta/staff/cancellation reports + CSV/PDF, audit log screen, licensing + 14 din ka trial.
+Phase 6 = pilot: Admin → Support page (version, license, device code, server IP, aakhri errors), "Export logs" zip,
+har staff screen par "Masla batayein", "Naya version available" (update feed), aur 2 hafte ka pilot plan ([docs/pilot](docs/pilot/README.md)).
 
 | Hissa | Kya hai |
 |---|---|
@@ -30,6 +32,8 @@ customer ka running bill, ghanta/staff/cancellation reports + CSV/PDF, audit log
 | `scripts/e2e-screenshots.mjs` | Browser (Playwright) se Phase 1 flow + screenshots + offline check |
 | `scripts/e2e-cashier.mjs` | Browser se Phase 2 flow: bill, discount, payment, printers (2 nakli printer + 1 band), day close |
 | `scripts/e2e-phase5.mjs` | Browser se Phase 5 flow: item ticks, station filter, transfer, merge, customer ka bill, takeaway + delivery, reports, audit log, license (English + Urdu) |
+| `scripts/e2e-phase6.mjs` | Browser se Phase 6 flow: waiter ka "Masla batayein", owner ka update banner, Support page (English + Urdu), "Export logs" download, internet ke baghair update check |
+| `docs/pilot` | **Pilot plan** (Roman Urdu): install checklist, rozana check, masle ki darja bandi, 2 hafte ka plan, release ki shartein, [release checklist](docs/pilot/release-checklist.md) (Section 15, dono versions), `latest.json` (update feed ka namuna) |
 | `docs/screenshots` | Customer, kitchen, waiter, cashier, admin ke screenshots, slip previews (`slip-*.png`), QR cards ka PDF |
 | `docs/phase2-full-day` | Phase 2 gate ka hisaab: poore din ke bills aur order lines CSV mein, Excel se match karne ke liye |
 | `docs/phase3-load` | Load test ke natije (JSON) |
@@ -83,6 +87,7 @@ Bina demo ke pehli dafa chalane par sirf **Owner, PIN 1234** banta hai. Dashboar
 | `QRMENU_TEST_API` | off | `1` = test-only endpoints (`/api/v1/__test__/*`). Production mein kabhi on na karein |
 | `QRMENU_FONTS_DIR` | `packages/server-node/assets/fonts` | Slip fonts (desktop app khud deti hai) |
 | `QRMENU_APP_VERSION` | server version | Desktop app apna version deti hai, taake update pehchana jaye |
+| `QRMENU_UPDATE_URL` | `packages/shared/src/release.ts` (`UPDATE_FEED_URL`, abhi khaali) | Update feed (`latest.json`) ka pata. Khaali = update check band |
 
 ### Development
 
@@ -98,7 +103,7 @@ npm test               # unit (shared + server) + API contract tests
 npm run typecheck      # saare packages
 ```
 
-Aakhri run (Phase 5): **239 tests pass**: shared 53, server 23, API contract 163 (106 endpoints). Wahi 163 contract tests Kotlin (Android) host par bhi pass, aur Kotlin ke apne unit tests 12/12 (Ed25519 RFC 8032 vectors samet). Contract tests apna server khud chalate hain. Kisi chalte server par chalane ke liye `API_BASE_URL=http://host:port` dein (us server par `QRMENU_TEST_API=1` hona chahiye).
+Aakhri run (Phase 6): **257 tests pass**: shared 55, server 25, API contract 177 (112 endpoints). Wahi 177 contract tests Kotlin (Android) host par bhi pass, aur Kotlin ke apne unit tests 14/14 (Ed25519 RFC 8032 vectors samet). Contract tests apna server khud chalate hain. Kisi chalte server par chalane ke liye `API_BASE_URL=http://host:port` dein (us server par `QRMENU_TEST_API=1` hona chahiye).
 
 - `tests/api-contract/specs/zz-coverage.test.ts` check karta hai ke contract ka **har endpoint** kam az kam ek test mein hit hua.
 - `08-roles.test.ts`: har staff endpoint par har ghalat role ko `FORBIDDEN`, aur bina token `UNAUTHORIZED`.
@@ -110,6 +115,7 @@ Aakhri run (Phase 5): **239 tests pass**: shared 53, server 23, API contract 163
 - `13-full-day.test.ts`: **Phase 2 gate**, neeche dekhein.
 - `14-setup-backup.test.ts`: setup wizard, backup banana / download, din band hone par backup, doosri jagah copy, restore (aur undo), naye server par restore, kharab files.
 - `15-load.test.ts`: 200 phones join + live connection, 40 orders 10-10 ek saath: har order 3 kitchen screens par theek ek baar, 1 second ke andar.
+- `18-phase6.test.ts`: Support page (errors, counts, sirf Owner), "Export logs" zip (andar kya hai, WiFi password / PIN / token **nahi**), staff feedback (har role, flood ki had), update check (naya / wahi / purana version, internet nahi, 6 ghante / 30 minute ka cache, ghalat ya `javascript:` link wali feed).
 - `17-phase5.test.ts`: transfer (customer phone naye table par chala jata hai), merge (ek bill), takeaway/delivery tickets, item ticks + stations, item cancel + CANCEL KOT, `/public/bill`, naye reports, audit log, licensing (trial ka khatam hona, ghalat/doosre device/expired keys, tables ki limit, `license-tool` se bani key ka activate hona).
 
 Browser check (Playwright + Chromium chahiye):
@@ -174,6 +180,9 @@ khuli table ke saath day close.
 23. **Licensing**: key = `QRM1.` + payload (JSON) + Ed25519 signature. Device code = Windows MachineGuid / Linux machine-id / Android ID ka SHA-256 hash (`QRM-XXXX-XXXX-XXXX`). Trial 14 din, `settings.license_json` mein. Ghadi peeche karne se trial nahi barhta (server sab se aage wala waqt yaad rakhta hai). License apni aakhri tareekh ke UTC din ke aakhir tak chalta hai. PC server sirf **Pro** license leta hai; Android server **Lite** aur **Pro** dono. Trial/license khatam: naye order (customer aur staff) `LICENSE_EXPIRED` (402); bill, payment, reports, backup, day close chalte rehte hain. Tables ki limit se zyada table banana `LICENSE_LIMIT`.
 24. **Public key abhi khaali hai**: `packages/shared/src/license-key.ts` mein `LICENSE_PUBLIC_KEY = ''` jab tak aap apne PC par `license-tool keygen` na chalayein. Tab tak sirf trial chalta hai (License page par peela note). Tests apni nakli key khud banate hain.
 25. **Maaloom kami**: trial ki tareekh database mein hai. Koi data folder mita kar naya install kare to trial dobara 14 din ka ho jata hai (purana data bhi chala jata hai). Isay mazboot karna ho (Windows registry / Android keystore mein bhi likhna) to Pilot ke baad.
+26. **Phase 6 ke naye endpoints** (dono servers par): `GET /admin/support`, `GET /admin/support/logs` (zip), `POST /feedback` (har staff), `GET /admin/update[?force=1]`. Test ke liye `POST /api/v1/__test__/error` aur `POST /api/v1/__test__/update-feed`. Database migration 5: `feedback` table (aakhri 1000 pegham; ek shakhs ghante mein 30).
+27. **Error log**: server ke 500 errors, printer ka band hona (sirf pehli dafa, har retry nahi), permanent print error, backup fail, call expiry aur crash `<data>/logs/errors.jsonl` mein (1 MB par `errors.1.jsonl`). Sirf message aur code ki jagah (`src/routes/x.ts:12`); request body, PIN ya token kabhi nahi. 400/404 jaise aam jawab error nahi gine jaate.
+28. **Update check**: sirf GET, sirf feed ki file; restaurant ka koi data, device code ya license nahi bheja jata. 4 second timeout, achha jawab 6 ghante, nakaam check 30 minute yaad rehta hai; "Check now" (`?force=1`) foran. Links sirf http(s). PC server `url_pc`, Android server `url_android` dikhata hai. App kuch download/install nahi karti.
 
 ## Phase 2: Cashier aur printing kaise chalayein
 
@@ -296,6 +305,32 @@ Aakhri run (desktop app wala bundled server, Linux, `--speed 60`), `docs/phase3-
 | WebSocket drops / errors | 0 / 0 |
 | Server memory | ~150 MB |
 
+## Phase 6: Pilot (Support page, feedback, updates)
+
+Poora pilot plan Roman Urdu mein: **[docs/pilot/README.md](docs/pilot/README.md)** (install checklist, rozana 5 minute ka check, masle ki darja bandi P1/P2/P3, 2 hafte ka plan, release ki shartein, release kaise karein). Saath mein [daily-log.md](docs/pilot/daily-log.md) (rozana aur masle ka form) aur [release-checklist.md](docs/pilot/release-checklist.md) (Section 15 ke saare box, Version A aur B alag alag).
+
+- **Admin → Support** (Owner): app, version, license, **device code** (Copy), server ka pata aur IP, kitni der se chal raha hai, database size + version, aakhri backup, tables/items/staff/aaj ke orders/printers, live screens, **aakhri errors** aur **staff ke pegham**.
+- **"Export logs"**: `qrmenu-support-YYYYMMDD-HHMM.zip` (README.txt, support.json, errors.jsonl, feedback.json, settings.json, printers.json, print-jobs.json). WhatsApp par bhejein. PIN, token, license key, `secret.key`, WiFi password, database aur customer ke phone number is mein nahi. Kis ne nikali, audit log mein.
+- **"Masla batayein"** (💬, har staff screen ke upar): Problem / Idea / Question + text. Screen ka naam (`/kitchen`) aur app version khud saath jata hai.
+- **Updates**: Support page par "Updates" card. Feed mein naya version ho to notes (English/Urdu), "Pehle backup banayein" note, **"Make a backup now"** aur **Download** button. Owner ko Admin mein hari patti: "New version 0.2.0 is available". Internet na ho to: "Could not check: no internet. That is fine…".
+- **AnyDesk** (Version B): Support page par hidayat. Version A: logs + screenshot WhatsApp par.
+
+Update feed chalu karna (release se pehle, ek dafa): website par `latest.json` rakhein ([namuna](docs/pilot/latest.json)), phir `packages/shared/src/release.ts` mein `UPDATE_FEED_URL` likh kar Android resources export karein aur build karein:
+
+```bash
+npx tsx packages/android-host/scripts/export-resources.ts
+```
+
+```bash
+npm run build
+```
+
+PC par bina rebuild ke test karne ke liye `QRMENU_UPDATE_URL=https://…/latest.json npm start`.
+
+![Support page](docs/screenshots/p6-support.png)
+
+![Masla batayein (waiter ka phone)](docs/screenshots/p6-feedback-sheet.png)
+
 ## Phase 5: v1 features kaise chalayein
 
 - **Waiter → table kholein → "Move to table"** (⇄): khaali table chunein. **"Join tables"** (⊕): doosri bethi hui table chunein, dono ka ek bill.
@@ -339,6 +374,26 @@ node packages/license-tool/license-tool.mjs verify "QRM1.…"
 ```
 
 `qrmenu-license-private.pem` ki ek copy USB par rakhein. Yeh gum hui to purane customers ke liye naye license nahi ban sakenge.
+
+## Section 15 checklist: Phase 6 ka status
+
+Phase 6 ka asal kaam restaurant mein hai: 1 Lite aur 1 Pro restaurant, 2 hafte. Yeh session restaurant mein nahi ja sakta, is liye neeche do hisse hain: jo software mein bana aur test hua, aur jo pilot mein aap karenge.
+
+| Item | Status |
+|---|---|
+| Spec "Support": Admin mein Support page (version, license, device code, server IP, aakhri errors) | ✅ Dono servers (Node + Kotlin) par `18-phase6` tests; browser (`p6-support.png`, Urdu `p6-support-ur.png`) |
+| Spec "Support": "Export logs" zip, WhatsApp ke liye | ✅ Test zip kholta hai; WiFi password, PIN hash, token, private key nahi; browser mein asal download |
+| Spec "Support": Version B remote support AnyDesk se | ✅ Support page par hidayat (sirf PC). AnyDesk khud install karna pilot ka kaam |
+| Spec "Updates": internet ho to "Naya version available" (website ki JSON file) | ✅ Tests (naya/wahi/purana, cache, ghalat file) + browser (`p6-update-banner.png`) ek local "website" se |
+| Spec "Updates": update hamesha backup ke baad | ✅ Installer/APK data badalne se pehle khud backup banata hai (Phase 3/4); Support page par "Make a backup now" + note |
+| Pilot ke masle pakarna: staff feedback, error log | ✅ "Masla batayein" har role ke liye (test + `p6-feedback-*.png`); errors file mein, restart ke baad bhi |
+| Pilot plan, rozana check, release ki shartein | ✅ [docs/pilot](docs/pilot/README.md) |
+| Pehle ke saare tests | ✅ 257 pass; Kotlin host par 177/177; Phase 5 browser check dobara OK |
+| **1 Lite + 1 Pro restaurant mein 2 hafte** | ⬜ Aap ka kaam: [docs/pilot/README.md](docs/pilot/README.md) |
+| **Section 15 ke asal device wale box** (iPhone/Android browser, Xiaomi/Oppo/Vivo, Bluetooth/LAN printer par Urdu, WiFi band, PC restart, 8 ghante staff app) | ⬜ Pilot mein: [release-checklist.md](docs/pilot/release-checklist.md) |
+| Masle theek karna, phir release | ⬜ Pilot ke baad |
+
+Phase 6 mein ek purana CI masla bhi theek hua: Android emulator par `11-printing` ka "waiting job cancel" test kabhi kabhi us waqt cancel karta tha jab band printer ko dobara bheja ja raha tha (`409 printing right now`). Ab test us koshish ke khatam hone ka intezar karta hai.
 
 ## Section 15 checklist: Phase 5 ka status
 
@@ -443,10 +498,12 @@ packages/server-node   src/app.ts (server), routes/, repo/, migrations.ts, hub.t
                        src/print/ (render.ts image, escpos.ts, transport.ts LAN/USB, queue.ts, jobs.ts)
                        src/backup.ts (backup / restore), routes/system.ts (setup wizard, backups)
                        src/license.ts (device code, trial, Ed25519 license check)
+                       src/errorlog.ts, src/update.ts, routes/support.ts (Phase 6: Support page, feedback, updates)
 packages/web           src/pages/{customer,kitchen,waiter,cashier,admin,staff}, src/lib (api, live, i18n, auth)
 packages/desktop       src/main.ts (tray app), src/server-entry.ts, build/installer.nsh, scripts/stage.mjs
 packages/staff-app     www/index.html (connect page), android/ (Capacitor project, MainActivity.java)
 packages/android-host  server/ (Kotlin server), jvm/ (PC runner + tests), app/ (Android app), scripts/
 packages/license-tool  license-tool.mjs (keygen / issue / verify / device): sirf aap ke PC par chalayein
 tests/api-contract     specs/*.test.ts
+docs/pilot             pilot plan, daily log, release checklist, latest.json (update feed)
 ```

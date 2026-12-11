@@ -15,6 +15,7 @@ import { PrintersAdmin } from './PrintersAdmin';
 import { ReportsAdmin } from './ReportsAdmin';
 import { AuditAdmin } from './AuditAdmin';
 import { LicenseAdmin } from './LicenseAdmin';
+import { SupportAdmin } from './SupportAdmin';
 
 const SECTIONS: { path: string; key: TKey; icon: string; perm: Permission; el: React.ReactNode }[] = [
   { path: '', key: 'admin.dashboard', icon: 'grid', perm: 'orders.view', el: <Dashboard /> },
@@ -27,6 +28,7 @@ const SECTIONS: { path: string; key: TKey; icon: string; perm: Permission; el: R
   { path: 'audit', key: 'admin.audit', icon: 'list', perm: 'audit.view', el: <AuditAdmin /> },
   { path: 'system', key: 'admin.system', icon: 'server', perm: 'system.info', el: <SystemAdmin /> },
   { path: 'license', key: 'lic.title', icon: 'check', perm: 'backup.manage', el: <LicenseAdmin /> },
+  { path: 'support', key: 'admin.support', icon: 'help', perm: 'system.info', el: <SupportAdmin /> },
 ];
 
 export function AdminLayout() {

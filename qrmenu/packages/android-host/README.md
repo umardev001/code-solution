@@ -93,6 +93,12 @@ Server tab par **"Phone setup"** checklist hai. Xiaomi, Oppo, Vivo, Realme aur I
 - Signature check plain Kotlin Ed25519 se (`server/.../core/Ed25519.kt`, RFC 8032 ke test vectors `jvm` tests mein), is liye purane Android par bhi chalta hai.
 - Public key `contract.json` ke `license` hisse se aati hai: `license-tool keygen` ke baad `npx tsx packages/android-host/scripts/export-resources.ts` chalayein aur APK dobara banayein.
 
+## Support aur updates (Phase 6)
+
+- Admin → Support Android server par bhi wahi hai (`Support.kt`): device code, server IP, aakhri errors, staff ke pegham, "Export logs" zip. Errors phone ke data folder mein `logs/errors.jsonl` mein bhi rehte hain.
+- Update check `contract.json` ke `release.updateUrl` se (shared `release.ts` ka `UPDATE_FEED_URL`, export script ke zariye). Android server feed ka `url_android` dikhata hai. Network ka kaam IO thread par hota hai, database thread orders chalata rehta hai.
+- "Download" link app ke WebView se phone ke browser mein khulta hai; naya APK purane ke upar install hota hai (data safe, pehle backup).
+
 ## Single-device mode
 
 Ek hi tablet par **Server**, **Admin**, **Kitchen** aur **Cashier** tabs hain. Har tab apni WebView mein chalta hai, is liye Cashier khula ho tab bhi Kitchen ko naye order milte rehte hain.

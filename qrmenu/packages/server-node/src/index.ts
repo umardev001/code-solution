@@ -1,11 +1,22 @@
 #!/usr/bin/env node
 /** Start the Version B server: `node dist/index.js` (Phase 3 wraps this in the Electron tray app). */
 import { createServer, loadConfig } from './app.js';
+import { logError } from './errorlog.js';
 import { lanAddresses, baseUrlFor } from './netinfo.js';
 
 async function main() {
   const config = loadConfig();
   const server = await createServer(config);
+  // Phase 6: anything that escapes a handler goes in the Support page's error log too
+  process.on('unhandledRejection', (e) => {
+    console.error('[qrmenu] unhandled rejection:', e);
+    logError(server.ctx, 'process', e);
+  });
+  process.on('uncaughtException', (e) => {
+    console.error('[qrmenu] crash:', e);
+    logError(server.ctx, 'process (crash)', e);
+    process.exit(1);
+  });
   const port = await server.listen();
   const ips = lanAddresses();
   console.log(`\nIronicXsoft QR Menu server ${config.version}`);

@@ -1,5 +1,9 @@
 /** Top bar used by the kitchen, waiter, cashier and admin screens. */
-import type { ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
+import type { UpdateInfo } from '@qrmenu/shared';
+import { api } from '../lib/api';
+import { useToast } from '../lib/hooks';
+import { FeedbackButton } from './FeedbackButton';
 import { Link, useLocation } from 'react-router';
 import { useAuth } from '../lib/auth';
 import { useHostStatus } from '../lib/hostStatus';
@@ -7,12 +11,13 @@ import { useI18n, type TKey } from '../lib/i18n';
 import { useLicense } from '../lib/license';
 import type { LiveStatus } from '../lib/live';
 import { nativeApp } from '../lib/sound';
-import { cx, Icon, LangButton, LiveDot } from './ui';
+import { cx, Icon, LangButton, LiveDot, Toast } from './ui';
 
 export function StaffShell({ title, live, actions, children, dark, nav }: { title: ReactNode; live?: LiveStatus; actions?: ReactNode; children: ReactNode; dark?: boolean; nav?: ReactNode }) {
   const { session, logout, can } = useAuth();
   const { t } = useI18n();
   const here = useLocation().pathname;
+  const { toast, show } = useToast();
   const links: { to: string; label: string; show: boolean }[] = [
     { to: '/kitchen', label: t('kitchen.title'), show: can('orders.kitchen_status') },
     { to: '/waiter', label: t('waiter.tables'), show: can('orders.serve') },
@@ -21,7 +26,7 @@ export function StaffShell({ title, live, actions, children, dark, nav }: { titl
   ];
   return (
     <div className={cx('flex min-h-full flex-col', dark ? 'bg-stone-900 text-stone-100' : 'bg-stone-100')}>
-      <header className={cx('no-print sticky top-0 z-30 flex items-center gap-3 px-4 py-2.5 shadow-sm', dark ? 'bg-stone-950' : 'bg-white')}>
+      <header className={cx('no-print sticky top-0 z-30 flex items-center gap-2 px-3 py-2.5 shadow-sm sm:gap-3 sm:px-4', dark ? 'bg-stone-950' : 'bg-white')}>
         <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-brand-600 text-white">
           <Icon name="qr" />
         </span>
@@ -37,16 +42,17 @@ export function StaffShell({ title, live, actions, children, dark, nav }: { titl
             ))}
         </nav>
         {nav}
-        <div className="ms-auto flex items-center gap-2">
+        <div className="ms-auto flex items-center gap-1 sm:gap-2">
           {actions}
           {nativeApp()?.changeServer && (
             <button onClick={() => nativeApp()?.changeServer?.()} className={cx('rounded-xl px-2 py-1.5', dark ? 'hover:bg-stone-800' : 'hover:bg-stone-100')} title={t('staffapp.changeServer')} aria-label={t('staffapp.changeServer')}>
               <Icon name="server" />
             </button>
           )}
+          {session && <FeedbackButton dark={dark} onSent={show} />}
           <LangButton className="text-stone-800" />
           {session && (
-            <button onClick={logout} className={cx('flex items-center gap-2 rounded-xl px-3 py-1.5 text-sm', dark ? 'hover:bg-stone-800' : 'hover:bg-stone-100')} title={t('common.logout')}>
+            <button onClick={logout} className={cx('flex items-center gap-2 rounded-xl px-2 py-1.5 text-sm sm:px-3', dark ? 'hover:bg-stone-800' : 'hover:bg-stone-100')} title={t('common.logout')}>
               <span className="hidden text-start leading-tight sm:block">
                 <span className="block font-medium">{session.user.name}</span>
                 <span className="block text-xs opacity-60">{t(`role.${session.user.role}` as TKey)}</span>
@@ -56,8 +62,10 @@ export function StaffShell({ title, live, actions, children, dark, nav }: { titl
           )}
         </div>
       </header>
+      <Toast toast={toast} />
       <HostWarning />
       <LicenseBanner />
+      <UpdateBanner />
       <div className="flex-1">{children}</div>
     </div>
   );
@@ -109,6 +117,35 @@ function LicenseBanner() {
           {t('lic.title')} →
         </Link>
       )}
+    </div>
+  );
+}
+
+/** Owner: "New version available" (Phase 6). Asks the server, which answers from its cache (checked at most every 6 hours, only with internet). */
+function UpdateBanner() {
+  const { session, can } = useAuth();
+  const { t } = useI18n();
+  const here = useLocation().pathname;
+  const owner = can('system.info');
+  const [latest, setLatest] = useState<string | null>(null);
+  useEffect(() => {
+    if (!owner || !session) return;
+    let gone = false;
+    api
+      .get<UpdateInfo>('/admin/update', { token: session.token })
+      .then((u) => !gone && setLatest(u.available ? u.latest : null))
+      .catch(() => undefined);
+    return () => {
+      gone = true;
+    };
+  }, [owner, session]);
+  if (!latest || !here.startsWith('/admin') || here.startsWith('/admin/support')) return null;
+  return (
+    <div role="status" className="no-print flex items-center gap-3 bg-emerald-50 px-4 py-1.5 text-sm font-medium text-emerald-900">
+      <span className="min-w-0 flex-1">{t('update.banner', { v: latest })}</span>
+      <Link to="/admin/support" className="shrink-0 rounded-lg px-2 py-0.5 font-semibold underline hover:bg-emerald-100">
+        {t('update.bannerLink')} →
+      </Link>
     </div>
   );
 }

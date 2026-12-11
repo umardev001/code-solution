@@ -20,6 +20,8 @@ const item = (o: Partial<OrderItem>): OrderItem => ({
   line_total: 130000,
   cancelled: false,
   cancel_reason: null,
+  station: '',
+  ready_at: null,
   ...o,
 });
 

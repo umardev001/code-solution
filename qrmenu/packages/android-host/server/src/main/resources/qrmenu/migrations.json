@@ -1,6 +1,6 @@
 {
  "generatedFrom": "packages/server-node/src/migrations.ts (do not edit)",
- "latest": 4,
+ "latest": 5,
  "migrations": [
   {
    "version": 1,
@@ -21,6 +21,11 @@
    "version": 4,
    "name": "Phase 5: takeaway / delivery tickets, transfer / merge, item-level KDS, stations, license",
    "sql": "\n-- table_sessions.table_id becomes optional (a takeaway / delivery ticket has no table).\n-- SQLite cannot drop NOT NULL, so the table is rebuilt; foreign keys are checked at COMMIT.\nPRAGMA defer_foreign_keys = ON;\nCREATE TABLE table_sessions_v3 AS SELECT * FROM table_sessions;\nDROP TABLE table_sessions;\nCREATE TABLE table_sessions (\n  id TEXT PRIMARY KEY,\n  table_id TEXT REFERENCES tables (id),\n  opened_at INTEGER NOT NULL,\n  closed_at INTEGER,\n  status TEXT NOT NULL DEFAULT 'open' CHECK (status IN ('open', 'bill_printed', 'closed')),\n  session_code TEXT NOT NULL,\n  guests INTEGER,\n  waiter_id TEXT,\n  closed_by TEXT,\n  kind TEXT NOT NULL DEFAULT 'dine_in' CHECK (kind IN ('dine_in', 'takeaway', 'delivery')),\n  customer_name TEXT NOT NULL DEFAULT '',\n  customer_phone TEXT NOT NULL DEFAULT '',\n  customer_address TEXT NOT NULL DEFAULT '',\n  merged_into TEXT\n);\nINSERT INTO table_sessions (id, table_id, opened_at, closed_at, status, session_code, guests, waiter_id, closed_by)\n  SELECT id, table_id, opened_at, closed_at, status, session_code, guests, waiter_id, closed_by FROM table_sessions_v3;\nDROP TABLE table_sessions_v3;\nCREATE INDEX table_sessions_table ON table_sessions (table_id, closed_at);\nCREATE INDEX table_sessions_open ON table_sessions (kind, status);\n\n-- kitchen stations (Grill, Pizza, Drinks) and item-level ready ticks\nALTER TABLE categories ADD COLUMN station TEXT NOT NULL DEFAULT '';\nALTER TABLE order_items ADD COLUMN station TEXT NOT NULL DEFAULT '';\nALTER TABLE order_items ADD COLUMN ready_at INTEGER;\nALTER TABLE order_items ADD COLUMN cancelled_by TEXT;\nALTER TABLE order_items ADD COLUMN cancelled_at INTEGER;\n\n-- who approved / served an order (staff report)\nALTER TABLE orders ADD COLUMN accepted_by TEXT;\nALTER TABLE orders ADD COLUMN served_by TEXT;\nCREATE INDEX orders_created ON orders (created_at);\nCREATE INDEX audit_log_user ON audit_log (user_id, at);\n"
+  },
+  {
+   "version": 5,
+   "name": "Phase 6: pilot feedback from staff screens",
+   "sql": "\nCREATE TABLE feedback (\n  id TEXT PRIMARY KEY,\n  at INTEGER NOT NULL,\n  user_id TEXT,\n  user_name TEXT,\n  user_role TEXT,\n  category TEXT NOT NULL CHECK (category IN ('problem', 'idea', 'question')),\n  text TEXT NOT NULL,\n  screen TEXT NOT NULL DEFAULT '',\n  app_version TEXT NOT NULL DEFAULT ''\n);\nCREATE INDEX feedback_at ON feedback (at);\n"
   }
  ]
 }

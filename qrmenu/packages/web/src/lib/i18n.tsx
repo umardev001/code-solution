@@ -3,6 +3,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useState, t
 import type { Lang } from '@qrmenu/shared';
 import { enBilling, urBilling } from './i18n-billing';
 import { enPhase5, urPhase5 } from './i18n-phase5';
+import { enPhase6, urPhase6 } from './i18n-phase6';
 import { enSetup, urSetup } from './i18n-setup';
 
 const enBase = {
@@ -254,13 +255,14 @@ const enBase = {
   'admin.unblock': "Unblock",
 };
 
-const en = { ...enBase, ...enBilling, ...enSetup, ...enPhase5 };
+const en = { ...enBase, ...enBilling, ...enSetup, ...enPhase5, ...enPhase6 };
 type Key = keyof typeof en;
 
 const ur: Partial<Record<Key, string>> = {
   ...urBilling,
   ...urSetup,
   ...urPhase5,
+  ...urPhase6,
   'app.name': 'کیو آر مینو',
   'common.cancel': 'منسوخ',
   'common.save': 'محفوظ کریں',

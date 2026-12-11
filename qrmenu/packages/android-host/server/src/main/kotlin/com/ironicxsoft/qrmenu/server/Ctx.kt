@@ -127,6 +127,10 @@ class Ctx(
     var backup = BackupState()
     /** Android host: the phone's battery and network (host.status), null on the PC runner */
     @Volatile var hostStatus: Map<String, Any?>? = null
+    /** Phase 6: server errors for the Support page (memory + <data>/logs/errors.jsonl) */
+    val errors = ErrorLog(if (config.inMemory) null else config.dataDir)
+    /** Phase 6: the last update-feed check */
+    var update = UpdateState()
 }
 
 /** In-memory backup bookkeeping of one running server. */

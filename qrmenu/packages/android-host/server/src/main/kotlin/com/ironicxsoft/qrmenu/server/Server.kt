@@ -39,6 +39,7 @@ import io.ktor.server.cio.CIO
 import io.ktor.server.engine.EmbeddedServer
 import io.ktor.server.engine.embeddedServer
 import io.ktor.server.request.httpMethod
+import io.ktor.server.request.path
 import io.ktor.server.request.receiveChannel
 import io.ktor.server.request.uri
 import io.ktor.server.response.header
@@ -117,7 +118,7 @@ class QrMenuServer(val config: ServerConfig, platform: Platform) {
 
     companion object {
         private val HANDLERS: Map<String, Handler> by lazy {
-            PublicRoutes.handlers + StaffRoutes.handlers + BillingRoutes.handlers + PrintingRoutes.handlers + AdminRoutes.handlers + SystemRoutes.handlers
+            PublicRoutes.handlers + StaffRoutes.handlers + BillingRoutes.handlers + PrintingRoutes.handlers + AdminRoutes.handlers + SystemRoutes.handlers + Support.handlers
         }
         private const val JSON_LIMIT = 64 * 1024L
         private val DEVICE_ID = Regex("^[A-Za-z0-9_-]{8,64}$")
@@ -336,13 +337,15 @@ class QrMenuServer(val config: ServerConfig, platform: Platform) {
 
     // ---------------- responses ----------------
 
-    private suspend fun sendError(call: ApplicationCall, e: Throwable) {
+    private suspend fun sendError(call: ApplicationCall, e: Throwable, ep: Endpoint? = null) {
         val (status, text) = when {
             e is ApiError -> e.status to errorBody(e.code, e.message, e.details)
             e is TooLarge -> 413 to errorBody("PAYLOAD_TOO_LARGE", "Request body too large")
             isUniqueViolation(e) -> 409 to errorBody("CONFLICT", "Already exists")
             else -> {
                 log("[qrmenu] ${call.request.httpMethod.value} ${call.request.uri} failed: ${e.stackTraceToString()}")
+                val where = if (ep != null) "${ep.method} ${Contract.apiPrefix}${ep.path}" else "${call.request.httpMethod.value} ${call.request.path()}"
+                logError(ctx, where, e)
                 500 to errorBody("INTERNAL", "Something went wrong on the server")
             }
         }
@@ -408,7 +411,7 @@ class QrMenuServer(val config: ServerConfig, platform: Platform) {
             call.respondText(JsonIO.stringify(result), JSON_TYPE, HttpStatusCode.fromValue(reply.status ?: ep.status))
         } catch (e: Throwable) {
             if (e is kotlinx.coroutines.CancellationException) throw e
-            sendError(call, e)
+            sendError(call, e, ep)
         } finally {
             temp?.delete()
         }
@@ -591,14 +594,14 @@ class QrMenuServer(val config: ServerConfig, platform: Platform) {
         timers += scope.launch {
             while (isActive) {
                 delay(30_000)
-                try { StaffRoutes.runCallExpiry(ctx) } catch (e: Exception) { log("[qrmenu] call expiry: $e") }
+                try { StaffRoutes.runCallExpiry(ctx) } catch (e: Exception) { log("[qrmenu] call expiry: $e"); logError(ctx, "calls", e) }
             }
         }
         // spec Sections 8 + 9: a backup every 2 hours (checked every minute)
         timers += scope.launch {
             while (isActive) {
                 delay(60_000)
-                if (!config.inMemory) try { Backup.runAuto(ctx) } catch (e: Exception) { log("[qrmenu] auto backup: $e") }
+                if (!config.inMemory) try { Backup.runAuto(ctx) } catch (e: Exception) { log("[qrmenu] auto backup: $e"); logError(ctx, "backup", e) }
             }
         }
         return port

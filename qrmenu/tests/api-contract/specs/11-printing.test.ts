@@ -197,7 +197,13 @@ describe('print queue: printer off, paper out, retry', () => {
   it('a waiting job can be cancelled; a printed one cannot', async () => {
     const p = await addPrinter({ name: 'Off', connection: 'lan', address: `${SINK_HOST}:${await deadPort()}`, use_for: 'all' });
     const test = (await post(`/admin/printers/${p.id}/test`, undefined, { token: await fx.token('owner') })).body.job;
-    const c = await post(`/print-jobs/${test.id}/cancel`, undefined, { token: await fx.token('cashier') });
+    // the queue keeps retrying the switched-off printer; a slip that is being sent at this very
+    // moment cannot be cancelled (409), so ask again once that try is over (slow phones: Android emulator)
+    let c = await post(`/print-jobs/${test.id}/cancel`, undefined, { token: await fx.token('cashier') });
+    for (let i = 0; i < 100 && c.status === 409 && /printing right now/.test(c.body?.error?.message ?? ''); i++) {
+      await new Promise((r) => setTimeout(r, 100));
+      c = await post(`/print-jobs/${test.id}/cancel`, undefined, { token: await fx.token('cashier') });
+    }
     expectOk(c);
     expect(expectSchema(PrintJobResponseSchema, c.body).job.status).toBe('cancelled');
     const s = await sink();

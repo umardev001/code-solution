@@ -4,8 +4,10 @@ import type { BackupState } from './backup.js';
 import type { Clock } from './clock.js';
 import type { ServerConfig } from './config.js';
 import type { DB } from './db.js';
+import type { ErrorLog } from './errorlog.js';
 import type { Hub } from './hub.js';
 import type { PrintQueue } from './print/queue.js';
+import type { UpdateState } from './update.js';
 
 export interface RuntimeLimits {
   orderIntervalMs: number;
@@ -35,4 +37,8 @@ export interface Ctx {
   backup: BackupState;
   /** Android host only: the server phone's battery / network (host.status). Null on the PC. */
   hostStatus: HostStatus | null;
+  /** Phase 6: server errors for the Support page (memory + <data>/logs/errors.jsonl) */
+  errors: ErrorLog;
+  /** Phase 6: the last update-feed check */
+  update: UpdateState;
 }

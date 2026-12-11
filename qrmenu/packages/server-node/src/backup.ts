@@ -30,6 +30,7 @@ import {
 import type { Ctx } from './context.js';
 import { DB_FILE, migrate, openDatabase, schemaVersion, type DB } from './db.js';
 import { ApiError } from './errors.js';
+import { logError } from './errorlog.js';
 import { LATEST_SCHEMA_VERSION } from './migrations.js';
 
 const DB_ENTRY = 'qrmenu.db';
@@ -202,6 +203,7 @@ function copyToExtra(ctx: Ctx, name: string): void {
   } catch (e) {
     ctx.backup.extraError = `Could not copy to ${extra}: ${(e as Error).message}`;
     if (ctx.config.logger) console.error('[backup]', ctx.backup.extraError);
+    logError(ctx, 'backup', ctx.backup.extraError, 'warn');
   }
 }
 
@@ -225,6 +227,7 @@ export function tryBackup(ctx: Ctx, reason: BackupReason): Backup | null {
     return createBackup(ctx, reason);
   } catch (e) {
     if (ctx.config.logger) console.error(`[backup] ${reason} backup failed:`, e);
+    logError(ctx, `backup (${reason})`, e);
     return null;
   }
 }

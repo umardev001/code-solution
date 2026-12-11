@@ -188,10 +188,18 @@ export const ENDPOINTS = [
   { id: 'adminLicense', method: 'GET', path: '/admin/license', auth: 'staff', permission: 'backup.manage', who: 'Owner', summary: 'License details and the device code to send for a license', response: S.AdminLicenseResponseSchema, phase: 5 },
   { id: 'adminLicenseActivate', method: 'POST', path: '/admin/license', auth: 'staff', permission: 'backup.manage', who: 'Owner', summary: 'Activate a license key offline (Ed25519 signature checked with the public key inside the app)', body: S.LicenseActivateBodySchema, response: S.AdminLicenseResponseSchema, phase: 5 },
 
+  // ---- Phase 6: pilot support ----
+  { id: 'supportInfo', method: 'GET', path: '/admin/support', auth: 'staff', permission: 'system.info', who: 'Owner', summary: 'Support page: version, license, device code, server IP, last errors, staff feedback, update state', response: S.SupportInfoSchema, phase: 6 },
+  { id: 'supportLogs', method: 'GET', path: '/admin/support/logs', auth: 'staff', permission: 'system.info', who: 'Owner', summary: '"Export logs": a zip (support.json, errors, feedback, settings without passwords, printers, recent print jobs) to send on WhatsApp. No PINs, tokens or keys.', response: z.unknown(), responseKind: 'file', phase: 6 },
+  { id: 'feedbackCreate', method: 'POST', path: '/feedback', auth: 'staff', permission: 'orders.view', who: 'Staff', summary: 'Report a problem / idea from any staff screen (pilot feedback), saved on the server', body: S.FeedbackBodySchema, response: S.FeedbackResponseSchema, status: 201, phase: 6 },
+  { id: 'updateCheck', method: 'GET', path: '/admin/update', auth: 'staff', permission: 'system.info', who: 'Owner', summary: 'Is a newer version out? Reads the update feed when there is internet (cached; ?force=1 asks again). Never installs anything.', query: S.UpdateQuerySchema, response: S.UpdateInfoSchema, phase: 6 },
+
   // ---- test only ----
   { id: 'testReset', method: 'POST', path: '/__test__/reset', auth: 'none', who: 'Test runner', summary: 'Wipe database and load a fixed fixture', body: S.TestResetBodySchema, response: TestResetResponseSchema, phase: 1, testOnly: true },
   { id: 'testHostStatus', method: 'POST', path: '/__test__/host-status', auth: 'none', who: 'Test runner', summary: 'Pretend to be the Android host reporting battery / IP (host.status)', body: S.TestHostStatusBodySchema, response: S.HostStatusSchema, phase: 4, testOnly: true },
   { id: 'testLicenseKey', method: 'POST', path: '/__test__/license-key', auth: 'none', who: 'Test runner', summary: 'Also trust this license public key (tests sign their own licenses; no private key in the repo)', body: S.TestLicenseKeyBodySchema, response: S.OkResponseSchema, phase: 5, testOnly: true },
+  { id: 'testError', method: 'POST', path: '/__test__/error', auth: 'none', who: 'Test runner', summary: 'Throw a plain error inside a handler (500 INTERNAL), or with crash:false only log a warning, so the error log can be checked', body: S.TestErrorBodySchema, response: S.OkResponseSchema, phase: 6, testOnly: true },
+  { id: 'testUpdateFeed', method: 'POST', path: '/__test__/update-feed', auth: 'none', who: 'Test runner', summary: 'Answer the update check with this feed instead of the internet (the cached answer stays until ?force=1 or it expires)', body: S.TestUpdateFeedBodySchema, response: S.OkResponseSchema, phase: 6, testOnly: true },
   { id: 'testClock', method: 'POST', path: '/__test__/clock', auth: 'none', who: 'Test runner', summary: 'Move the server clock forward', body: S.TestClockBodySchema, response: z.object({ server_time: S.EpochMs }), phase: 1, testOnly: true },
 ] as const satisfies readonly Endpoint[];
 

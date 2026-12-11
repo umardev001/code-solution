@@ -29317,6 +29317,783 @@
         }
       }
     },
+    "/admin/support": {
+      "get": {
+        "operationId": "supportInfo",
+        "summary": "Support page: version, license, device code, server IP, last errors, staff feedback, update state",
+        "description": "Who: Owner. Phase 6.",
+        "x-auth": "staff",
+        "x-permission": "system.info",
+        "x-roles": [
+          "owner"
+        ],
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "app": {
+                      "type": "string"
+                    },
+                    "version": {
+                      "type": "string"
+                    },
+                    "platform": {
+                      "type": "string",
+                      "enum": [
+                        "pc",
+                        "android"
+                      ]
+                    },
+                    "device_code": {
+                      "type": "string"
+                    },
+                    "license": {
+                      "type": "object",
+                      "properties": {
+                        "status": {
+                          "type": "string",
+                          "enum": [
+                            "trial",
+                            "active",
+                            "trial_expired",
+                            "expired"
+                          ]
+                        },
+                        "can_order": {
+                          "type": "boolean"
+                        },
+                        "edition": {
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "enum": [
+                                "lite",
+                                "pro"
+                              ]
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "days_left": {
+                          "anyOf": [
+                            {
+                              "type": "integer",
+                              "minimum": -9007199254740991,
+                              "maximum": 9007199254740991
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "trial_ends_at": {
+                          "anyOf": [
+                            {
+                              "type": "integer",
+                              "minimum": 0,
+                              "maximum": 9007199254740991
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "expires_at": {
+                          "anyOf": [
+                            {
+                              "type": "integer",
+                              "minimum": 0,
+                              "maximum": 9007199254740991
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "tables_limit": {
+                          "anyOf": [
+                            {
+                              "type": "integer",
+                              "minimum": -9007199254740991,
+                              "maximum": 9007199254740991
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "customer": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "status",
+                        "can_order",
+                        "edition",
+                        "days_left",
+                        "trial_ends_at",
+                        "expires_at",
+                        "tables_limit",
+                        "customer"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "server_url": {
+                      "type": "string"
+                    },
+                    "ip_addresses": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    },
+                    "port": {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991
+                    },
+                    "started_at": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 9007199254740991
+                    },
+                    "uptime_s": {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991
+                    },
+                    "server_time": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 9007199254740991
+                    },
+                    "schema_version": {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991
+                    },
+                    "db_bytes": {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991
+                    },
+                    "last_backup_at": {
+                      "anyOf": [
+                        {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 9007199254740991
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "ws_clients": {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991
+                    },
+                    "counts": {
+                      "type": "object",
+                      "properties": {
+                        "tables": {
+                          "type": "integer",
+                          "minimum": -9007199254740991,
+                          "maximum": 9007199254740991
+                        },
+                        "items": {
+                          "type": "integer",
+                          "minimum": -9007199254740991,
+                          "maximum": 9007199254740991
+                        },
+                        "staff": {
+                          "type": "integer",
+                          "minimum": -9007199254740991,
+                          "maximum": 9007199254740991
+                        },
+                        "orders_today": {
+                          "type": "integer",
+                          "minimum": -9007199254740991,
+                          "maximum": 9007199254740991
+                        },
+                        "printers": {
+                          "type": "integer",
+                          "minimum": -9007199254740991,
+                          "maximum": 9007199254740991
+                        }
+                      },
+                      "required": [
+                        "tables",
+                        "items",
+                        "staff",
+                        "orders_today",
+                        "printers"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "errors": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "at": {
+                            "type": "integer",
+                            "minimum": 0,
+                            "maximum": 9007199254740991
+                          },
+                          "level": {
+                            "type": "string",
+                            "enum": [
+                              "error",
+                              "warn"
+                            ]
+                          },
+                          "where": {
+                            "type": "string"
+                          },
+                          "message": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "at",
+                          "level",
+                          "where",
+                          "message"
+                        ],
+                        "additionalProperties": false
+                      }
+                    },
+                    "feedback": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 64
+                          },
+                          "at": {
+                            "type": "integer",
+                            "minimum": 0,
+                            "maximum": 9007199254740991
+                          },
+                          "user_id": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 64
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "user_name": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "user_role": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "owner",
+                                  "manager",
+                                  "cashier",
+                                  "waiter",
+                                  "kitchen"
+                                ]
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "category": {
+                            "type": "string",
+                            "enum": [
+                              "problem",
+                              "idea",
+                              "question"
+                            ]
+                          },
+                          "text": {
+                            "type": "string"
+                          },
+                          "screen": {
+                            "type": "string"
+                          },
+                          "app_version": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "at",
+                          "user_id",
+                          "user_name",
+                          "user_role",
+                          "category",
+                          "text",
+                          "screen",
+                          "app_version"
+                        ],
+                        "additionalProperties": false
+                      }
+                    },
+                    "update": {
+                      "type": "object",
+                      "properties": {
+                        "current": {
+                          "type": "string"
+                        },
+                        "configured": {
+                          "type": "boolean"
+                        },
+                        "latest": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "available": {
+                          "type": "boolean"
+                        },
+                        "released": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "notes_en": {
+                          "type": "string"
+                        },
+                        "notes_ur": {
+                          "type": "string"
+                        },
+                        "url": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "checked_at": {
+                          "anyOf": [
+                            {
+                              "type": "integer",
+                              "minimum": 0,
+                              "maximum": 9007199254740991
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "error": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "current",
+                        "configured",
+                        "latest",
+                        "available",
+                        "released",
+                        "notes_en",
+                        "notes_ur",
+                        "url",
+                        "checked_at",
+                        "error"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "app",
+                    "version",
+                    "platform",
+                    "device_code",
+                    "license",
+                    "server_url",
+                    "ip_addresses",
+                    "port",
+                    "started_at",
+                    "uptime_s",
+                    "server_time",
+                    "schema_version",
+                    "db_bytes",
+                    "last_backup_at",
+                    "ws_clients",
+                    "counts",
+                    "errors",
+                    "feedback",
+                    "update"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "staffToken": []
+          }
+        ]
+      }
+    },
+    "/admin/support/logs": {
+      "get": {
+        "operationId": "supportLogs",
+        "summary": "\"Export logs\": a zip (support.json, errors, feedback, settings without passwords, printers, recent print jobs) to send on WhatsApp. No PINs, tokens or keys.",
+        "description": "Who: Owner. Phase 6.",
+        "x-auth": "staff",
+        "x-permission": "system.info",
+        "x-roles": [
+          "owner"
+        ],
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/octet-stream": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "staffToken": []
+          }
+        ]
+      }
+    },
+    "/feedback": {
+      "post": {
+        "operationId": "feedbackCreate",
+        "summary": "Report a problem / idea from any staff screen (pilot feedback), saved on the server",
+        "description": "Who: Staff. Phase 6.",
+        "x-auth": "staff",
+        "x-permission": "orders.view",
+        "x-roles": [
+          "owner",
+          "manager",
+          "cashier",
+          "waiter",
+          "kitchen"
+        ],
+        "parameters": [],
+        "responses": {
+          "201": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "feedback": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 64
+                        },
+                        "at": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 9007199254740991
+                        },
+                        "user_id": {
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 64
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "user_name": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "user_role": {
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "enum": [
+                                "owner",
+                                "manager",
+                                "cashier",
+                                "waiter",
+                                "kitchen"
+                              ]
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "category": {
+                          "type": "string",
+                          "enum": [
+                            "problem",
+                            "idea",
+                            "question"
+                          ]
+                        },
+                        "text": {
+                          "type": "string"
+                        },
+                        "screen": {
+                          "type": "string"
+                        },
+                        "app_version": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "at",
+                        "user_id",
+                        "user_name",
+                        "user_role",
+                        "category",
+                        "text",
+                        "screen",
+                        "app_version"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "feedback"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "staffToken": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "category": {
+                    "type": "string",
+                    "enum": [
+                      "problem",
+                      "idea",
+                      "question"
+                    ]
+                  },
+                  "text": {
+                    "type": "string",
+                    "minLength": 3,
+                    "maxLength": 2000
+                  },
+                  "screen": {
+                    "type": "string",
+                    "maxLength": 80
+                  }
+                },
+                "required": [
+                  "category",
+                  "text"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        }
+      }
+    },
+    "/admin/update": {
+      "get": {
+        "operationId": "updateCheck",
+        "summary": "Is a newer version out? Reads the update feed when there is internet (cached; ?force=1 asks again). Never installs anything.",
+        "description": "Who: Owner. Phase 6.",
+        "x-auth": "staff",
+        "x-permission": "system.info",
+        "x-roles": [
+          "owner"
+        ],
+        "parameters": [
+          {
+            "name": "force",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "0",
+                "1"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "current": {
+                      "type": "string"
+                    },
+                    "configured": {
+                      "type": "boolean"
+                    },
+                    "latest": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "available": {
+                      "type": "boolean"
+                    },
+                    "released": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "notes_en": {
+                      "type": "string"
+                    },
+                    "notes_ur": {
+                      "type": "string"
+                    },
+                    "url": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "checked_at": {
+                      "anyOf": [
+                        {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 9007199254740991
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "error": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "current",
+                    "configured",
+                    "latest",
+                    "available",
+                    "released",
+                    "notes_en",
+                    "notes_ur",
+                    "url",
+                    "checked_at",
+                    "error"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "staffToken": []
+          }
+        ]
+      }
+    },
     "/__test__/reset": {
       "post": {
         "operationId": "testReset",
@@ -29743,6 +30520,149 @@
                 },
                 "required": [
                   "public_key"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        }
+      }
+    },
+    "/__test__/error": {
+      "post": {
+        "operationId": "testError",
+        "summary": "Throw a plain error inside a handler (500 INTERNAL), or with crash:false only log a warning, so the error log can be checked",
+        "description": "Who: Test runner. Phase 6. TEST ONLY (QRMENU_TEST_API=1).",
+        "x-auth": "none",
+        "x-permission": null,
+        "x-roles": [],
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "type": "boolean",
+                      "const": true
+                    }
+                  },
+                  "required": [
+                    "ok"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "message": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 200
+                  },
+                  "crash": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "message"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        }
+      }
+    },
+    "/__test__/update-feed": {
+      "post": {
+        "operationId": "testUpdateFeed",
+        "summary": "Answer the update check with this feed instead of the internet (the cached answer stays until ?force=1 or it expires)",
+        "description": "Who: Test runner. Phase 6. TEST ONLY (QRMENU_TEST_API=1).",
+        "x-auth": "none",
+        "x-permission": null,
+        "x-roles": [],
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "type": "boolean",
+                      "const": true
+                    }
+                  },
+                  "required": [
+                    "ok"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "feed": {
+                    "anyOf": [
+                      {
+                        "type": "object",
+                        "propertyNames": {
+                          "type": "string"
+                        },
+                        "additionalProperties": {}
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "configured": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "feed"
                 ],
                 "additionalProperties": false
               }

@@ -32,7 +32,7 @@ object Migrations {
 
     /** All data tables in delete order (children first). Used by the test reset. */
     val DATA_TABLES = listOf(
-        "payments", "bills", "order_items", "orders", "call_requests", "print_jobs", "audit_log", "devices",
+        "feedback", "payments", "bills", "order_items", "orders", "call_requests", "print_jobs", "audit_log", "devices",
         "item_addons", "item_variants", "items", "categories", "printers", "business_days", "table_sessions", "tables", "users",
     )
 }

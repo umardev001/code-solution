@@ -3,6 +3,7 @@
  * jobs in order. If a printer is off or out of paper the job stays queued, the cashier
  * gets a printer.status alert, and the job prints by itself when the printer is back.
  */
+import { logError } from '../errorlog.js';
 import { join } from 'node:path';
 import type { SlipDoc } from '@qrmenu/shared';
 import type { Ctx } from '../context.js';
@@ -66,6 +67,7 @@ export class PrintQueue {
         } while (this.again && !this.stopped);
       } catch (e) {
         if (this.ctx.config.logger) console.error('[print]', e);
+        logError(this.ctx, 'print', e);
       } finally {
         this.running = false;
       }
@@ -167,6 +169,7 @@ export class PrintQueue {
       const attempts = job.attempts + 1;
       if (permanent) {
         db.prepare(`UPDATE print_jobs SET status = 'failed', attempts = ?, last_error = ?, updated_at = ? WHERE id = ? AND status = 'printing'`).run(attempts, msg, now, job.id);
+        logError(this.ctx, `print: ${printer.name}`, `${job.kind} slip failed: ${msg}`, 'warn');
         this.bytes.delete(job.id);
       } else {
         const delay = Math.min(this.retryBaseMs * 2 ** Math.min(attempts - 1, 10), Math.max(MAX_RETRY_MS, this.retryBaseMs));
@@ -180,6 +183,8 @@ export class PrintQueue {
       }
       db.prepare('UPDATE printers SET last_fail_at = ?, last_error = ? WHERE id = ?').run(Math.max(now, (printer.last_ok_at ?? 0) + 1), msg, printer.id);
       if (this.ctx.config.logger && wasStatus !== 'offline') console.warn(`[print] ${printer.name}: ${msg}`);
+      // the moment a printer stops answering goes in the Support page's log (not every retry)
+      if (wasStatus !== 'offline' && !permanent) logError(this.ctx, `print: ${printer.name}`, `printer not answering: ${msg}`, 'warn');
       emitPrinter(this.ctx, printer.id);
       return permanent; // a permanent error does not block the next job; a temporary one does
     }

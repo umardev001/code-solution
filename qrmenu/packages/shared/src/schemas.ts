@@ -1427,3 +1427,111 @@ export const AuditEntrySchema = z.object({
 });
 export type AuditEntry = z.infer<typeof AuditEntrySchema>;
 export const AuditResponseSchema = z.object({ entries: z.array(AuditEntrySchema), next_before: Id.nullable() });
+
+// ---------- Phase 6 (pilot): support page, feedback, update check ----------
+/** one line of the server's error log (5xx, print worker, backups, crashes) */
+export const ErrorLogEntrySchema = z.object({
+  at: EpochMs,
+  level: z.enum(['error', 'warn']),
+  /** "GET /api/v1/orders", "print", "backup", "process" */
+  where: z.string(),
+  message: z.string(),
+});
+export type ErrorLogEntry = z.infer<typeof ErrorLogEntrySchema>;
+
+export const FeedbackCategorySchema = z.enum(['problem', 'idea', 'question']);
+export const FeedbackSchema = z.object({
+  id: Id,
+  at: EpochMs,
+  user_id: Id.nullable(),
+  user_name: z.string().nullable(),
+  user_role: RoleSchema.nullable(),
+  category: FeedbackCategorySchema,
+  text: z.string(),
+  /** the screen it was sent from ("/kitchen") */
+  screen: z.string(),
+  app_version: z.string(),
+});
+export type Feedback = z.infer<typeof FeedbackSchema>;
+export const FeedbackBodySchema = z
+  .object({
+    category: FeedbackCategorySchema,
+    text: z.string().trim().min(3).max(2000),
+    screen: z.string().trim().max(80).optional(),
+  })
+  .strict();
+export const FeedbackResponseSchema = z.object({ feedback: FeedbackSchema });
+
+/** a download link from the update feed: only http(s), never javascript: or file: */
+const WebLink = z.string().max(500).regex(/^https?:\/\/[^\s"'<>]+$/i, 'must be an http(s) address');
+/** what the update feed file on your website looks like (extra keys are ignored) */
+export const UpdateFeedSchema = z.object({
+  version: z.string().regex(/^v?\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?$/),
+  released: z.string().max(40).optional(),
+  notes_en: z.string().max(4000).optional(),
+  notes_ur: z.string().max(4000).optional(),
+  url_pc: WebLink.optional(),
+  url_android: WebLink.optional(),
+  url: WebLink.optional(),
+});
+export type UpdateFeed = z.infer<typeof UpdateFeedSchema>;
+
+export const UpdateInfoSchema = z.object({
+  current: z.string(),
+  /** false: no feed address in this build (UPDATE_FEED_URL / QRMENU_UPDATE_URL) */
+  configured: z.boolean(),
+  latest: z.string().nullable(),
+  available: z.boolean(),
+  released: z.string().nullable(),
+  notes_en: z.string(),
+  notes_ur: z.string(),
+  /** download page for this platform (PC installer or Android APK) */
+  url: z.string().nullable(),
+  checked_at: EpochMs.nullable(),
+  /** why the last check failed ("no internet" is normal in many restaurants) */
+  error: z.string().nullable(),
+});
+export type UpdateInfo = z.infer<typeof UpdateInfoSchema>;
+export const UpdateQuerySchema = z.object({ force: z.enum(['0', '1']).optional() });
+
+export const SupportInfoSchema = z.object({
+  app: z.string(),
+  version: z.string(),
+  platform: z.enum(['pc', 'android']),
+  device_code: z.string(),
+  license: LicenseStatusSchema,
+  server_url: z.string(),
+  ip_addresses: z.array(z.string()),
+  port: z.number().int(),
+  started_at: EpochMs,
+  uptime_s: z.number().int(),
+  server_time: EpochMs,
+  schema_version: z.number().int(),
+  db_bytes: z.number().int(),
+  last_backup_at: EpochMs.nullable(),
+  ws_clients: z.number().int(),
+  counts: z.object({ tables: z.number().int(), items: z.number().int(), staff: z.number().int(), orders_today: z.number().int(), printers: z.number().int() }),
+  /** newest first, at most 50 */
+  errors: z.array(ErrorLogEntrySchema),
+  /** newest first, at most 20 */
+  feedback: z.array(FeedbackSchema),
+  update: UpdateInfoSchema,
+});
+export type SupportInfo = z.infer<typeof SupportInfoSchema>;
+
+/** test only */
+export const TestErrorBodySchema = z
+  .object({
+    message: z.string().min(1).max(200),
+    /** true (default): throw inside the handler, so the request ends 500 INTERNAL. false: log a warning and answer ok. */
+    crash: z.boolean().optional(),
+  })
+  .strict();
+export const TestUpdateFeedBodySchema = z
+  .object({
+    /** the feed the server should "download"; null = the check fails like with no internet */
+    feed: z.record(z.string(), z.unknown()).nullable(),
+    /** pretend this build has a feed address (default true) */
+    configured: z.boolean().optional(),
+  })
+  .strict();

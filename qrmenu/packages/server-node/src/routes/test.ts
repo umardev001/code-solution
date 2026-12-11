@@ -6,6 +6,8 @@ import { DEFAULT_PRINT_RETRY_MS } from '../print/queue.js';
 import { emitHostStatus } from '../emit.js';
 import { testLicenseKeys, touchLicense } from '../license.js';
 import { ensureOwner, seedDemo, wipeData } from '../seed.js';
+import { logError } from '../errorlog.js';
+import { newUpdateState } from '../update.js';
 import type { HandlerMap } from './types.js';
 
 export const testHandlers: HandlerMap = {
@@ -15,6 +17,8 @@ export const testHandlers: HandlerMap = {
     rmSync(backupsDir(ctx.config.dataDir), { recursive: true, force: true });
     ctx.backup = newBackupState();
     ctx.hostStatus = null;
+    ctx.errors.clear();
+    ctx.update = newUpdateState();
     ctx.limits = { ...defaultLimits() };
     if (body.limits?.order_interval_ms !== undefined) ctx.limits.orderIntervalMs = body.limits.order_interval_ms;
     if (body.limits?.calls_per_hour !== undefined) ctx.limits.callsPerHour = body.limits.calls_per_hour;
@@ -49,6 +53,18 @@ export const testHandlers: HandlerMap = {
     return status;
   },
   testClock: ({ ctx, body }) => ({ server_time: ctx.clock.advance(body.advance_ms) }),
+  testError: ({ ctx, body }) => {
+    if (body.crash === false) {
+      logError(ctx, 'test', body.message, 'warn');
+      return { ok: true };
+    }
+    throw new Error(body.message);
+  },
+  testUpdateFeed: ({ ctx, body }) => {
+    // the cached answer stays: only a forced or an expired check reads the new feed
+    ctx.update.test = { feed: body.feed, configured: body.configured ?? true };
+    return { ok: true };
+  },
   testLicenseKey: ({ body }) => {
     if (!testLicenseKeys.includes(body.public_key)) testLicenseKeys.push(body.public_key);
     return { ok: true };

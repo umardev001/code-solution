@@ -168,3 +168,26 @@ describe('contract', () => {
     expect(() => JSON.stringify(doc)).not.toThrow();
   });
 });
+
+describe('release (Phase 6 update check)', () => {
+  it('compares versions like semver', async () => {
+    const { compareVersions } = await import('./release.js');
+    expect(compareVersions('1.0.1', '1.0.0')).toBe(1);
+    expect(compareVersions('1.0.0', '1.0.1')).toBe(-1);
+    expect(compareVersions('v1.2.3', '1.2.3')).toBe(0);
+    expect(compareVersions('1.10.0', '1.9.9')).toBe(1);
+    expect(compareVersions('1.0.0', '1.0.0-rc.1')).toBe(1);
+    expect(compareVersions('1.0.0-rc.2', '1.0.0-rc.10')).toBe(-1);
+    expect(compareVersions('1.0.0-beta', '1.0.0-alpha')).toBe(1);
+    expect(compareVersions('latest', '1.0.0')).toBeNull();
+    expect(compareVersions('1.0', '1.0.0')).toBeNull();
+  });
+
+  it('the update feed only accepts http(s) download links', async () => {
+    const { UpdateFeedSchema } = await import('./schemas.js');
+    expect(UpdateFeedSchema.safeParse({ version: '1.0.1', url_pc: 'https://ironicxsoft.com/a.exe' }).success).toBe(true);
+    for (const url of ['javascript:alert(1)', 'file:///C:/a.exe', 'ftp://x/a.exe', 'https://x/a b.exe']) {
+      expect(UpdateFeedSchema.safeParse({ version: '1.0.1', url_pc: url }).success, url).toBe(false);
+    }
+  });
+});

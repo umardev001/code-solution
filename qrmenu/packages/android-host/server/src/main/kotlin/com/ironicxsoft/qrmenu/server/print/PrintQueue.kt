@@ -1,5 +1,6 @@
 package com.ironicxsoft.qrmenu.server.print
 
+import com.ironicxsoft.qrmenu.server.logError
 import com.ironicxsoft.qrmenu.server.Ctx
 import com.ironicxsoft.qrmenu.server.Emit
 import com.ironicxsoft.qrmenu.server.core.JMap
@@ -88,6 +89,7 @@ class PrintQueue(private val ctx: Ctx) {
                     } while (again && !stopped)
                 } catch (e: Exception) {
                     if (ctx.config.logger) System.err.println("[print] $e")
+                    logError(ctx, "print", e)
                 } finally {
                     running = false
                 }
@@ -181,6 +183,7 @@ class PrintQueue(private val ctx: Ctx) {
             if (permanent) {
                 ctx.db.run("UPDATE print_jobs SET status = 'failed', attempts = ?, last_error = ?, updated_at = ? WHERE id = ? AND status = 'printing'", attempts, msg, now, jobId)
                 bytes.remove(jobId)
+                logError(ctx, "print: ${printer["name"]}", "${job["kind"]} slip failed: $msg", "warn")
             } else {
                 val delayMs = minOf(retryBaseMs * (1L shl minOf(attempts - 1, 10L).toInt()), maxOf(MAX_RETRY_MS, retryBaseMs))
                 ctx.db.run(
@@ -190,6 +193,8 @@ class PrintQueue(private val ctx: Ctx) {
             }
             ctx.db.run("UPDATE printers SET last_fail_at = ?, last_error = ? WHERE id = ?", maxOf(now, (printer.longOrNull("last_ok_at") ?: 0L) + 1), msg, printer["id"])
             if (ctx.config.logger && wasStatus != "offline") System.err.println("[print] ${printer["name"]}: $msg")
+            // the moment a printer stops answering goes in the Support page's log (not every retry)
+            if (wasStatus != "offline" && !permanent) logError(ctx, "print: ${printer["name"]}", "printer not answering: $msg", "warn")
             Emit.printer(ctx, printer.str("id"))
             return permanent
         }

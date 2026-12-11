@@ -379,6 +379,24 @@ CREATE INDEX orders_created ON orders (created_at);
 CREATE INDEX audit_log_user ON audit_log (user_id, at);
 `,
   },
+  {
+    version: 5,
+    name: 'Phase 6: pilot feedback from staff screens',
+    sql: /* sql */ `
+CREATE TABLE feedback (
+  id TEXT PRIMARY KEY,
+  at INTEGER NOT NULL,
+  user_id TEXT,
+  user_name TEXT,
+  user_role TEXT,
+  category TEXT NOT NULL CHECK (category IN ('problem', 'idea', 'question')),
+  text TEXT NOT NULL,
+  screen TEXT NOT NULL DEFAULT '',
+  app_version TEXT NOT NULL DEFAULT ''
+);
+CREATE INDEX feedback_at ON feedback (at);
+`,
+  },
 ];
 
 export const LATEST_SCHEMA_VERSION = MIGRATIONS[MIGRATIONS.length - 1].version;

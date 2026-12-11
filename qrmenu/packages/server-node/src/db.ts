@@ -49,6 +49,7 @@ export function migrate(db: DB): number {
 
 /** All data tables in delete order (children first). Used by the test reset. */
 export const DATA_TABLES = [
+  'feedback',
   'payments',
   'bills',
   'order_items',

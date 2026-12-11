@@ -32,6 +32,8 @@ import {
   LICENSE_PUBLIC_KEY,
   TRIAL_DAYS,
   PERMISSION_MATRIX,
+  UPDATE_CHECK_HOURS,
+  UPDATE_FEED_URL,
   ROLES,
   STATUS_TRANSITIONS,
   WS_PATH,
@@ -105,6 +107,11 @@ const contract = {
     publicKey: LICENSE_PUBLIC_KEY,
     keyPrefix: LICENSE_KEY_PREFIX,
     trialDays: TRIAL_DAYS,
+  },
+  release: {
+    /** the update feed (packages/shared/src/release.ts); empty = no update check */
+    updateUrl: UPDATE_FEED_URL,
+    checkHours: UPDATE_CHECK_HOURS,
   },
   endpoints,
 };

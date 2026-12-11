@@ -7,6 +7,7 @@ import com.ironicxsoft.qrmenu.server.Emit
 import com.ironicxsoft.qrmenu.server.License
 import com.ironicxsoft.qrmenu.server.RuntimeLimits
 import com.ironicxsoft.qrmenu.server.Seed
+import com.ironicxsoft.qrmenu.server.UpdateState
 import com.ironicxsoft.qrmenu.server.core.ApiError
 import com.ironicxsoft.qrmenu.server.core.Crypto
 import com.ironicxsoft.qrmenu.server.core.Ids
@@ -124,6 +125,8 @@ object SystemRoutes {
             Backup.backupsDir(ctx.config.dataDir).deleteRecursively()
             ctx.backup = BackupState()
             ctx.hostStatus = null
+            ctx.errors.clear()
+            ctx.update = UpdateState()
             ctx.limits = RuntimeLimits()
             val limits = body.map("limits")
             limits.longOrNull("order_interval_ms")?.let { ctx.limits.orderIntervalMs = it }

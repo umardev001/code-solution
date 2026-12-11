@@ -8,3 +8,4 @@ export * from './events.js';
 export * from './menu-helpers.js';
 export * from './slip.js';
 export * from './license-key.js';
+export * from './release.js';

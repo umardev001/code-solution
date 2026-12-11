@@ -189,6 +189,8 @@ const paths: Record<string, string> = {
   print: 'M6 9V2h12v7M6 18H4a2 2 0 01-2-2v-5a2 2 0 012-2h16a2 2 0 012 2v5a2 2 0 01-2 2h-2M6 14h12v8H6z',
   refresh: 'M4 4v5h5M20 20v-5h-5M5 9a8 8 0 0113.7-3.7L20 7M19 15a8 8 0 01-13.7 3.7L4 17',
   download: 'M12 3v12M7 10l5 5 5-5M4 19h16',
+  help: 'M9.1 9a3 3 0 015.8 1c0 2-3 3-3 3M12 17h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z',
+  chat: 'M8 10h8M8 14h5M21 12a9 9 0 01-13.4 7.8L3 21l1.2-4.6A9 9 0 1121 12z',
 };
 
 export function Icon({ name, className }: { name: keyof typeof paths | string; className?: string }) {

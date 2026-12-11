@@ -292,6 +292,10 @@
   "keyPrefix": "QRM1.",
   "trialDays": 14
  },
+ "release": {
+  "updateUrl": "",
+  "checkHours": 6
+ },
  "endpoints": [
   {
    "id": "ping",
@@ -3623,6 +3627,109 @@
    }
   },
   {
+   "id": "supportInfo",
+   "method": "GET",
+   "path": "/admin/support",
+   "auth": "staff",
+   "permissions": [
+    "system.info"
+   ],
+   "bodyKind": null,
+   "responseKind": "json",
+   "csv": false,
+   "status": 200,
+   "testOnly": false,
+   "query": null,
+   "body": null
+  },
+  {
+   "id": "supportLogs",
+   "method": "GET",
+   "path": "/admin/support/logs",
+   "auth": "staff",
+   "permissions": [
+    "system.info"
+   ],
+   "bodyKind": null,
+   "responseKind": "file",
+   "csv": false,
+   "status": 200,
+   "testOnly": false,
+   "query": null,
+   "body": null
+  },
+  {
+   "id": "feedbackCreate",
+   "method": "POST",
+   "path": "/feedback",
+   "auth": "staff",
+   "permissions": [
+    "orders.view"
+   ],
+   "bodyKind": "json",
+   "responseKind": "json",
+   "csv": false,
+   "status": 201,
+   "testOnly": false,
+   "query": null,
+   "body": {
+    "type": "object",
+    "properties": {
+     "category": {
+      "type": "string",
+      "enum": [
+       "problem",
+       "idea",
+       "question"
+      ]
+     },
+     "text": {
+      "type": "string",
+      "minLength": 3,
+      "maxLength": 2000,
+      "x-trim": true
+     },
+     "screen": {
+      "type": "string",
+      "maxLength": 80,
+      "x-trim": true
+     }
+    },
+    "required": [
+     "category",
+     "text"
+    ],
+    "additionalProperties": false
+   }
+  },
+  {
+   "id": "updateCheck",
+   "method": "GET",
+   "path": "/admin/update",
+   "auth": "staff",
+   "permissions": [
+    "system.info"
+   ],
+   "bodyKind": null,
+   "responseKind": "json",
+   "csv": false,
+   "status": 200,
+   "testOnly": false,
+   "query": {
+    "type": "object",
+    "properties": {
+     "force": {
+      "type": "string",
+      "enum": [
+       "0",
+       "1"
+      ]
+     }
+    }
+   },
+   "body": null
+  },
+  {
    "id": "testReset",
    "method": "POST",
    "path": "/__test__/reset",
@@ -3761,6 +3868,75 @@
     },
     "required": [
      "public_key"
+    ],
+    "additionalProperties": false
+   }
+  },
+  {
+   "id": "testError",
+   "method": "POST",
+   "path": "/__test__/error",
+   "auth": "none",
+   "permissions": [],
+   "bodyKind": "json",
+   "responseKind": "json",
+   "csv": false,
+   "status": 200,
+   "testOnly": true,
+   "query": null,
+   "body": {
+    "type": "object",
+    "properties": {
+     "message": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 200
+     },
+     "crash": {
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "message"
+    ],
+    "additionalProperties": false
+   }
+  },
+  {
+   "id": "testUpdateFeed",
+   "method": "POST",
+   "path": "/__test__/update-feed",
+   "auth": "none",
+   "permissions": [],
+   "bodyKind": "json",
+   "responseKind": "json",
+   "csv": false,
+   "status": 200,
+   "testOnly": true,
+   "query": null,
+   "body": {
+    "type": "object",
+    "properties": {
+     "feed": {
+      "anyOf": [
+       {
+        "type": "object",
+        "propertyNames": {
+         "type": "string"
+        },
+        "additionalProperties": {}
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "configured": {
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "feed"
     ],
     "additionalProperties": false
    }
