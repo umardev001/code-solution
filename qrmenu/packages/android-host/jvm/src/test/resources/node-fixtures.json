@@ -1,0 +1,14 @@
+{
+ "pin": "2580",
+ "pin_hash": "scrypt$16384$8$1$mYNlpqjaGz7hODYXtoUjfA==$wq3KQh16ud0drZbsKZ2o4EHhwpIp7A9Zm6IIEHd+djc=",
+ "secret_hex": "0707070707070707070707070707070707070707070707070707070707070707",
+ "payload": {
+  "typ": "staff",
+  "uid": "01HZY3Q0000000000000000000",
+  "role": "owner",
+  "tv": 3,
+  "iat": 1767225600000,
+  "exp": 1767268800000
+ },
+ "token": "v1.eyJ0eXAiOiJzdGFmZiIsInVpZCI6IjAxSFpZM1EwMDAwMDAwMDAwMDAwMDAwMDAwIiwicm9sZSI6Im93bmVyIiwidHYiOjMsImlhdCI6MTc2NzIyNTYwMDAwMCwiZXhwIjoxNzY3MjY4ODAwMDAwfQ.KGJa2r3TBVFGSt3qHX4sN0cBM_q2DSWPuc_ww6TbLQ8"
+}

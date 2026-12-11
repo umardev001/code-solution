@@ -1,0 +1,3228 @@
+{
+ "generatedFrom": "packages/shared (do not edit: run packages/android-host/scripts/export-resources.ts)",
+ "apiPrefix": "/api/v1",
+ "apiVersion": "1.0.0",
+ "wsPath": "/ws",
+ "deviceIdHeader": "x-device-id",
+ "roles": [
+  "owner",
+  "manager",
+  "cashier",
+  "waiter",
+  "kitchen"
+ ],
+ "permissions": {
+  "orders.view": [
+   "owner",
+   "manager",
+   "cashier",
+   "waiter",
+   "kitchen"
+  ],
+  "orders.approve": [
+   "owner",
+   "manager",
+   "cashier",
+   "waiter"
+  ],
+  "orders.kitchen_status": [
+   "owner",
+   "manager",
+   "kitchen"
+  ],
+  "orders.serve": [
+   "owner",
+   "manager",
+   "cashier",
+   "waiter"
+  ],
+  "orders.cancel": [
+   "owner",
+   "manager",
+   "cashier"
+  ],
+  "orders.cancel_any": [
+   "owner",
+   "manager"
+  ],
+  "orders.create": [
+   "owner",
+   "manager",
+   "cashier",
+   "waiter"
+  ],
+  "discount.give": [
+   "owner",
+   "manager",
+   "cashier"
+  ],
+  "discount.unlimited": [
+   "owner"
+  ],
+  "bill.manage": [
+   "owner",
+   "manager",
+   "cashier"
+  ],
+  "sessions.close": [
+   "owner",
+   "manager",
+   "cashier"
+  ],
+  "tables.view": [
+   "owner",
+   "manager",
+   "cashier",
+   "waiter",
+   "kitchen"
+  ],
+  "tables.transfer": [
+   "owner",
+   "manager",
+   "cashier",
+   "waiter"
+  ],
+  "tables.manage": [
+   "owner",
+   "manager"
+  ],
+  "menu.edit": [
+   "owner",
+   "manager"
+  ],
+  "items.availability": [
+   "owner",
+   "manager",
+   "cashier",
+   "kitchen"
+  ],
+  "calls.handle": [
+   "owner",
+   "manager",
+   "cashier",
+   "waiter"
+  ],
+  "devices.block": [
+   "owner",
+   "manager",
+   "cashier",
+   "waiter"
+  ],
+  "reports.view": [
+   "owner",
+   "manager",
+   "cashier"
+  ],
+  "reports.all_days": [
+   "owner",
+   "manager"
+  ],
+  "staff.manage": [
+   "owner"
+  ],
+  "settings.manage": [
+   "owner"
+  ],
+  "backup.manage": [
+   "owner"
+  ],
+  "system.info": [
+   "owner"
+  ]
+ },
+ "errorStatus": {
+  "VALIDATION_ERROR": 400,
+  "UNAUTHORIZED": 401,
+  "TOKEN_EXPIRED": 401,
+  "FORBIDDEN": 403,
+  "NOT_FOUND": 404,
+  "CONFLICT": 409,
+  "INVALID_PIN": 401,
+  "USER_LOCKED": 423,
+  "INVALID_QR": 403,
+  "SESSION_CLOSED": 410,
+  "ITEM_UNAVAILABLE": 409,
+  "TOO_MANY_ITEMS": 400,
+  "RATE_LIMITED": 429,
+  "INVALID_STATUS_TRANSITION": 409,
+  "ACTIVE_ORDERS": 409,
+  "DEVICE_BLOCKED": 403,
+  "PAYLOAD_TOO_LARGE": 413,
+  "UNSUPPORTED_MEDIA_TYPE": 415,
+  "BILL_UNPAID": 409,
+  "BILL_PAID": 409,
+  "DISCOUNT_LIMIT": 403,
+  "OPEN_TABLES": 409,
+  "BACKUP_INVALID": 400,
+  "BACKUP_TOO_NEW": 409,
+  "BACKUP_FOLDER": 400,
+  "SETUP_DONE": 409,
+  "INTERNAL": 500
+ },
+ "eventRoles": {
+  "order.created": [
+   "owner",
+   "manager",
+   "cashier",
+   "waiter",
+   "kitchen"
+  ],
+  "order.updated": [
+   "owner",
+   "manager",
+   "cashier",
+   "waiter",
+   "kitchen"
+  ],
+  "order.cancelled": [
+   "owner",
+   "manager",
+   "cashier",
+   "waiter",
+   "kitchen"
+  ],
+  "call.created": [
+   "owner",
+   "manager",
+   "cashier",
+   "waiter"
+  ],
+  "call.updated": [
+   "owner",
+   "manager",
+   "cashier",
+   "waiter"
+  ],
+  "table.updated": [
+   "owner",
+   "manager",
+   "cashier",
+   "waiter"
+  ],
+  "session.updated": [
+   "owner",
+   "manager",
+   "cashier",
+   "waiter"
+  ],
+  "bill.updated": [
+   "owner",
+   "manager",
+   "cashier",
+   "waiter"
+  ],
+  "menu.updated": [
+   "owner",
+   "manager",
+   "cashier",
+   "waiter",
+   "kitchen"
+  ],
+  "printer.status": [
+   "owner",
+   "cashier"
+  ]
+ },
+ "statusTransitions": {
+  "pending_approval": [],
+  "new": [
+   "preparing",
+   "ready"
+  ],
+  "preparing": [
+   "ready"
+  ],
+  "ready": [
+   "served",
+   "preparing"
+  ],
+  "served": [],
+  "rejected": [],
+  "cancelled": []
+ },
+ "itemTags": [
+  "spicy",
+  "new",
+  "popular",
+  "veg",
+  "chef_special"
+ ],
+ "limits": {
+  "staffTokenTtlMs": 43200000,
+  "customerJoinTtlMs": 21600000,
+  "customerSessionTtlMs": 86400000,
+  "pinMaxAttempts": 5,
+  "pinLockMs": 300000,
+  "orderIntervalMs": 20000,
+  "maxItemsPerOrder": 30,
+  "callsPerHourPerDevice": 10,
+  "callExpireMs": 600000,
+  "imageMaxBytes": 1048576,
+  "imageMaxPx": 800,
+  "imageTargetBytes": 153600,
+  "qrTokenLength": 16
+ },
+ "backup": {
+  "ext": ".qrbackup",
+  "appName": "IronicXsoft QR Menu",
+  "format": 1,
+  "keep": 30,
+  "autoEveryMs": 7200000,
+  "maxBytes": 536870912,
+  "nameRe": "^qrmenu-(\\d{8})-(\\d{6})(?:-(\\d{1,3}))?-(manual|auto|day-close|before-restore|before-update)\\.qrbackup$"
+ },
+ "endpoints": [
+  {
+   "id": "ping",
+   "method": "GET",
+   "path": "/ping",
+   "auth": "none",
+   "permissions": [],
+   "bodyKind": null,
+   "responseKind": "json",
+   "csv": false,
+   "status": 200,
+   "testOnly": false,
+   "query": null,
+   "body": null
+  },
+  {
+   "id": "publicMenu",
+   "method": "GET",
+   "path": "/public/menu",
+   "auth": "none",
+   "permissions": [],
+   "bodyKind": null,
+   "responseKind": "json",
+   "csv": false,
+   "status": 200,
+   "testOnly": false,
+   "query": {
+    "type": "object",
+    "properties": {
+     "lang": {
+      "type": "string",
+      "enum": [
+       "en",
+       "ur"
+      ]
+     }
+    }
+   },
+   "body": null
+  },
+  {
+   "id": "sessionJoin",
+   "method": "POST",
+   "path": "/public/session/join",
+   "auth": "none",
+   "permissions": [],
+   "bodyKind": "json",
+   "responseKind": "json",
+   "csv": false,
+   "status": 200,
+   "testOnly": false,
+   "query": null,
+   "body": {
+    "type": "object",
+    "properties": {
+     "table": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64,
+      "x-trim": true
+     },
+     "qr_token": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64,
+      "x-trim": true
+     }
+    },
+    "required": [
+     "table",
+     "qr_token"
+    ]
+   }
+  },
+  {
+   "id": "publicOrderCreate",
+   "method": "POST",
+   "path": "/public/orders",
+   "auth": "customer",
+   "permissions": [],
+   "bodyKind": "json",
+   "responseKind": "json",
+   "csv": false,
+   "status": 201,
+   "testOnly": false,
+   "query": null,
+   "body": {
+    "type": "object",
+    "properties": {
+     "items": {
+      "minItems": 1,
+      "maxItems": 30,
+      "type": "array",
+      "items": {
+       "type": "object",
+       "properties": {
+        "item_id": {
+         "type": "string",
+         "minLength": 1,
+         "maxLength": 64
+        },
+        "variant_id": {
+         "anyOf": [
+          {
+           "type": "string",
+           "minLength": 1,
+           "maxLength": 64
+          },
+          {
+           "type": "null"
+          }
+         ]
+        },
+        "addons": {
+         "maxItems": 20,
+         "type": "array",
+         "items": {
+          "type": "object",
+          "properties": {
+           "addon_id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64
+           },
+           "qty": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 20
+           }
+          },
+          "required": [
+           "addon_id",
+           "qty"
+          ]
+         }
+        },
+        "qty": {
+         "type": "integer",
+         "minimum": 1,
+         "maximum": 30
+        },
+        "note": {
+         "type": "string",
+         "maxLength": 200,
+         "x-trim": true
+        }
+       },
+       "required": [
+        "item_id",
+        "qty"
+       ],
+       "additionalProperties": false
+      }
+     },
+     "note": {
+      "type": "string",
+      "maxLength": 300,
+      "x-trim": true
+     },
+     "client_order_id": {
+      "type": "string",
+      "minLength": 8,
+      "maxLength": 64,
+      "x-trim": true
+     }
+    },
+    "required": [
+     "items"
+    ],
+    "additionalProperties": false
+   }
+  },
+  {
+   "id": "publicOrders",
+   "method": "GET",
+   "path": "/public/orders",
+   "auth": "customer",
+   "permissions": [],
+   "bodyKind": null,
+   "responseKind": "json",
+   "csv": false,
+   "status": 200,
+   "testOnly": false,
+   "query": null,
+   "body": null
+  },
+  {
+   "id": "publicCallCreate",
+   "method": "POST",
+   "path": "/public/calls",
+   "auth": "customer",
+   "permissions": [],
+   "bodyKind": "json",
+   "responseKind": "json",
+   "csv": false,
+   "status": 201,
+   "testOnly": false,
+   "query": null,
+   "body": {
+    "type": "object",
+    "properties": {
+     "type": {
+      "type": "string",
+      "enum": [
+       "waiter",
+       "water",
+       "bill"
+      ]
+     }
+    },
+    "required": [
+     "type"
+    ],
+    "additionalProperties": false
+   }
+  },
+  {
+   "id": "authStaff",
+   "method": "GET",
+   "path": "/auth/staff",
+   "auth": "none",
+   "permissions": [],
+   "bodyKind": null,
+   "responseKind": "json",
+   "csv": false,
+   "status": 200,
+   "testOnly": false,
+   "query": null,
+   "body": null
+  },
+  {
+   "id": "authLogin",
+   "method": "POST",
+   "path": "/auth/login",
+   "auth": "none",
+   "permissions": [],
+   "bodyKind": "json",
+   "responseKind": "json",
+   "csv": false,
+   "status": 200,
+   "testOnly": false,
+   "query": null,
+   "body": {
+    "type": "object",
+    "properties": {
+     "user_id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64
+     },
+     "pin": {
+      "type": "string",
+      "pattern": "^\\d{4,6}$"
+     }
+    },
+    "required": [
+     "user_id",
+     "pin"
+    ],
+    "additionalProperties": false
+   }
+  },
+  {
+   "id": "authMe",
+   "method": "GET",
+   "path": "/auth/me",
+   "auth": "staff",
+   "permissions": [],
+   "bodyKind": null,
+   "responseKind": "json",
+   "csv": false,
+   "status": 200,
+   "testOnly": false,
+   "query": null,
+   "body": null
+  },
+  {
+   "id": "tablesList",
+   "method": "GET",
+   "path": "/tables",
+   "auth": "staff",
+   "permissions": [
+    "tables.view"
+   ],
+   "bodyKind": null,
+   "responseKind": "json",
+   "csv": false,
+   "status": 200,
+   "testOnly": false,
+   "query": null,
+   "body": null
+  },
+  {
+   "id": "ordersList",
+   "method": "GET",
+   "path": "/orders",
+   "auth": "staff",
+   "permissions": [
+    "orders.view"
+   ],
+   "bodyKind": null,
+   "responseKind": "json",
+   "csv": false,
+   "status": 200,
+   "testOnly": false,
+   "query": {
+    "type": "object",
+    "properties": {
+     "status": {
+      "type": "string",
+      "pattern": "^[a-z_]+(,[a-z_]+)*$"
+     },
+     "day": {
+      "type": "string",
+      "maxLength": 64
+     },
+     "since": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 9007199254740991
+     },
+     "session_id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64
+     },
+     "table_id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64
+     },
+     "limit": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 500
+     }
+    }
+   },
+   "body": null
+  },
+  {
+   "id": "orderCreate",
+   "method": "POST",
+   "path": "/orders",
+   "auth": "staff",
+   "permissions": [
+    "orders.create"
+   ],
+   "bodyKind": "json",
+   "responseKind": "json",
+   "csv": false,
+   "status": 201,
+   "testOnly": false,
+   "query": null,
+   "body": {
+    "type": "object",
+    "properties": {
+     "table_id": {
+      "anyOf": [
+       {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 64
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "type": {
+      "type": "string",
+      "enum": [
+       "dine_in",
+       "takeaway",
+       "delivery"
+      ]
+     },
+     "items": {
+      "minItems": 1,
+      "maxItems": 100,
+      "type": "array",
+      "items": {
+       "type": "object",
+       "properties": {
+        "item_id": {
+         "type": "string",
+         "minLength": 1,
+         "maxLength": 64
+        },
+        "variant_id": {
+         "anyOf": [
+          {
+           "type": "string",
+           "minLength": 1,
+           "maxLength": 64
+          },
+          {
+           "type": "null"
+          }
+         ]
+        },
+        "addons": {
+         "maxItems": 20,
+         "type": "array",
+         "items": {
+          "type": "object",
+          "properties": {
+           "addon_id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64
+           },
+           "qty": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 20
+           }
+          },
+          "required": [
+           "addon_id",
+           "qty"
+          ]
+         }
+        },
+        "qty": {
+         "type": "integer",
+         "minimum": 1,
+         "maximum": 30
+        },
+        "note": {
+         "type": "string",
+         "maxLength": 200,
+         "x-trim": true
+        }
+       },
+       "required": [
+        "item_id",
+        "qty"
+       ],
+       "additionalProperties": false
+      }
+     },
+     "note": {
+      "type": "string",
+      "maxLength": 300,
+      "x-trim": true
+     },
+     "client_order_id": {
+      "type": "string",
+      "minLength": 8,
+      "maxLength": 64,
+      "x-trim": true
+     }
+    },
+    "required": [
+     "items"
+    ],
+    "additionalProperties": false
+   }
+  },
+  {
+   "id": "orderGet",
+   "method": "GET",
+   "path": "/orders/:id",
+   "auth": "staff",
+   "permissions": [
+    "orders.view"
+   ],
+   "bodyKind": null,
+   "responseKind": "json",
+   "csv": false,
+   "status": 200,
+   "testOnly": false,
+   "query": null,
+   "body": null
+  },
+  {
+   "id": "orderApprove",
+   "method": "POST",
+   "path": "/orders/:id/approve",
+   "auth": "staff",
+   "permissions": [
+    "orders.approve"
+   ],
+   "bodyKind": null,
+   "responseKind": "json",
+   "csv": false,
+   "status": 200,
+   "testOnly": false,
+   "query": null,
+   "body": null
+  },
+  {
+   "id": "orderReject",
+   "method": "POST",
+   "path": "/orders/:id/reject",
+   "auth": "staff",
+   "permissions": [
+    "orders.approve"
+   ],
+   "bodyKind": "json",
+   "responseKind": "json",
+   "csv": false,
+   "status": 200,
+   "testOnly": false,
+   "query": null,
+   "body": {
+    "type": "object",
+    "properties": {
+     "reason": {
+      "type": "string",
+      "minLength": 2,
+      "maxLength": 200,
+      "x-trim": true
+     }
+    },
+    "required": [
+     "reason"
+    ],
+    "additionalProperties": false
+   }
+  },
+  {
+   "id": "orderStatus",
+   "method": "PATCH",
+   "path": "/orders/:id/status",
+   "auth": "staff",
+   "permissions": [
+    "orders.kitchen_status",
+    "orders.serve"
+   ],
+   "bodyKind": "json",
+   "responseKind": "json",
+   "csv": false,
+   "status": 200,
+   "testOnly": false,
+   "query": null,
+   "body": {
+    "type": "object",
+    "properties": {
+     "status": {
+      "type": "string",
+      "enum": [
+       "preparing",
+       "ready",
+       "served"
+      ]
+     }
+    },
+    "required": [
+     "status"
+    ],
+    "additionalProperties": false
+   }
+  },
+  {
+   "id": "orderCancel",
+   "method": "POST",
+   "path": "/orders/:id/cancel",
+   "auth": "staff",
+   "permissions": [
+    "orders.cancel"
+   ],
+   "bodyKind": "json",
+   "responseKind": "json",
+   "csv": false,
+   "status": 200,
+   "testOnly": false,
+   "query": null,
+   "body": {
+    "type": "object",
+    "properties": {
+     "reason": {
+      "type": "string",
+      "minLength": 2,
+      "maxLength": 200,
+      "x-trim": true
+     }
+    },
+    "required": [
+     "reason"
+    ],
+    "additionalProperties": false
+   }
+  },
+  {
+   "id": "sessionClose",
+   "method": "POST",
+   "path": "/sessions/:id/close",
+   "auth": "staff",
+   "permissions": [
+    "sessions.close"
+   ],
+   "bodyKind": null,
+   "responseKind": "json",
+   "csv": false,
+   "status": 200,
+   "testOnly": false,
+   "query": null,
+   "body": null
+  },
+  {
+   "id": "billPreview",
+   "method": "GET",
+   "path": "/sessions/:id/bill",
+   "auth": "staff",
+   "permissions": [
+    "bill.manage"
+   ],
+   "bodyKind": null,
+   "responseKind": "json",
+   "csv": false,
+   "status": 200,
+   "testOnly": false,
+   "query": {
+    "type": "object",
+    "properties": {
+     "discount_type": {
+      "type": "string",
+      "enum": [
+       "percent",
+       "amount"
+      ]
+     },
+     "discount_value": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 9007199254740991
+     }
+    }
+   },
+   "body": null
+  },
+  {
+   "id": "billCreate",
+   "method": "POST",
+   "path": "/sessions/:id/bill",
+   "auth": "staff",
+   "permissions": [
+    "bill.manage"
+   ],
+   "bodyKind": "json",
+   "responseKind": "json",
+   "csv": false,
+   "status": 200,
+   "testOnly": false,
+   "query": null,
+   "body": {
+    "type": "object",
+    "properties": {
+     "discount": {
+      "anyOf": [
+       {
+        "type": "object",
+        "properties": {
+         "type": {
+          "type": "string",
+          "enum": [
+           "percent",
+           "amount"
+          ]
+         },
+         "value": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 10000000000
+         }
+        },
+        "required": [
+         "type",
+         "value"
+        ],
+        "additionalProperties": false
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "discount_reason": {
+      "type": "string",
+      "maxLength": 200,
+      "x-trim": true
+     },
+     "approval": {
+      "type": "object",
+      "properties": {
+       "user_id": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 64
+       },
+       "pin": {
+        "type": "string",
+        "pattern": "^\\d{4,6}$"
+       }
+      },
+      "required": [
+       "user_id",
+       "pin"
+      ],
+      "additionalProperties": false
+     },
+     "print": {
+      "type": "boolean"
+     }
+    },
+    "additionalProperties": false
+   }
+  },
+  {
+   "id": "billsList",
+   "method": "GET",
+   "path": "/bills",
+   "auth": "staff",
+   "permissions": [
+    "bill.manage"
+   ],
+   "bodyKind": null,
+   "responseKind": "json",
+   "csv": false,
+   "status": 200,
+   "testOnly": false,
+   "query": {
+    "type": "object",
+    "properties": {
+     "day": {
+      "type": "string",
+      "maxLength": 64
+     },
+     "status": {
+      "type": "string",
+      "enum": [
+       "open",
+       "paid",
+       "void"
+      ]
+     },
+     "limit": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 500
+     }
+    }
+   },
+   "body": null
+  },
+  {
+   "id": "billGet",
+   "method": "GET",
+   "path": "/bills/:id",
+   "auth": "staff",
+   "permissions": [
+    "bill.manage"
+   ],
+   "bodyKind": null,
+   "responseKind": "json",
+   "csv": false,
+   "status": 200,
+   "testOnly": false,
+   "query": null,
+   "body": null
+  },
+  {
+   "id": "paymentCreate",
+   "method": "POST",
+   "path": "/bills/:id/payments",
+   "auth": "staff",
+   "permissions": [
+    "bill.manage"
+   ],
+   "bodyKind": "json",
+   "responseKind": "json",
+   "csv": false,
+   "status": 201,
+   "testOnly": false,
+   "query": null,
+   "body": {
+    "type": "object",
+    "properties": {
+     "method": {
+      "type": "string",
+      "enum": [
+       "cash",
+       "card",
+       "jazzcash",
+       "easypaisa",
+       "bank"
+      ]
+     },
+     "amount": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 10000000000
+     },
+     "tendered": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 10000000000
+     },
+     "reference": {
+      "type": "string",
+      "maxLength": 60,
+      "x-trim": true
+     }
+    },
+    "required": [
+     "method",
+     "amount"
+    ],
+    "additionalProperties": false
+   }
+  },
+  {
+   "id": "billPrint",
+   "method": "POST",
+   "path": "/bills/:id/print",
+   "auth": "staff",
+   "permissions": [
+    "bill.manage"
+   ],
+   "bodyKind": "json",
+   "responseKind": "json",
+   "csv": false,
+   "status": 200,
+   "testOnly": false,
+   "query": null,
+   "body": {
+    "type": "object",
+    "properties": {},
+    "additionalProperties": false
+   }
+  },
+  {
+   "id": "billVoid",
+   "method": "POST",
+   "path": "/bills/:id/void",
+   "auth": "staff",
+   "permissions": [
+    "orders.cancel_any"
+   ],
+   "bodyKind": "json",
+   "responseKind": "json",
+   "csv": false,
+   "status": 200,
+   "testOnly": false,
+   "query": null,
+   "body": {
+    "type": "object",
+    "properties": {
+     "reason": {
+      "type": "string",
+      "minLength": 2,
+      "maxLength": 200,
+      "x-trim": true
+     }
+    },
+    "required": [
+     "reason"
+    ],
+    "additionalProperties": false
+   }
+  },
+  {
+   "id": "dayCurrent",
+   "method": "GET",
+   "path": "/days/current",
+   "auth": "staff",
+   "permissions": [
+    "bill.manage"
+   ],
+   "bodyKind": null,
+   "responseKind": "json",
+   "csv": false,
+   "status": 200,
+   "testOnly": false,
+   "query": null,
+   "body": null
+  },
+  {
+   "id": "daysList",
+   "method": "GET",
+   "path": "/days",
+   "auth": "staff",
+   "permissions": [
+    "reports.all_days"
+   ],
+   "bodyKind": null,
+   "responseKind": "json",
+   "csv": false,
+   "status": 200,
+   "testOnly": false,
+   "query": {
+    "type": "object",
+    "properties": {
+     "limit": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 366
+     }
+    }
+   },
+   "body": null
+  },
+  {
+   "id": "dayOpen",
+   "method": "POST",
+   "path": "/days/open",
+   "auth": "staff",
+   "permissions": [
+    "bill.manage"
+   ],
+   "bodyKind": "json",
+   "responseKind": "json",
+   "csv": false,
+   "status": 201,
+   "testOnly": false,
+   "query": null,
+   "body": {
+    "type": "object",
+    "properties": {
+     "opening_cash": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 10000000000
+     }
+    },
+    "additionalProperties": false
+   }
+  },
+  {
+   "id": "dayClose",
+   "method": "POST",
+   "path": "/days/close",
+   "auth": "staff",
+   "permissions": [
+    "bill.manage"
+   ],
+   "bodyKind": "json",
+   "responseKind": "json",
+   "csv": false,
+   "status": 200,
+   "testOnly": false,
+   "query": null,
+   "body": {
+    "type": "object",
+    "properties": {
+     "closing_cash": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 10000000000
+     },
+     "note": {
+      "type": "string",
+      "maxLength": 300,
+      "x-trim": true
+     },
+     "print": {
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "closing_cash"
+    ],
+    "additionalProperties": false
+   }
+  },
+  {
+   "id": "reportSummary",
+   "method": "GET",
+   "path": "/reports/summary",
+   "auth": "staff",
+   "permissions": [
+    "reports.view"
+   ],
+   "bodyKind": null,
+   "responseKind": "json",
+   "csv": true,
+   "status": 200,
+   "testOnly": false,
+   "query": {
+    "type": "object",
+    "properties": {
+     "day": {
+      "type": "string",
+      "maxLength": 64
+     },
+     "from": {
+      "type": "string",
+      "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+     },
+     "to": {
+      "type": "string",
+      "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+     },
+     "format": {
+      "type": "string",
+      "enum": [
+       "json",
+       "csv"
+      ]
+     }
+    }
+   },
+   "body": null
+  },
+  {
+   "id": "reportItems",
+   "method": "GET",
+   "path": "/reports/items",
+   "auth": "staff",
+   "permissions": [
+    "reports.view"
+   ],
+   "bodyKind": null,
+   "responseKind": "json",
+   "csv": true,
+   "status": 200,
+   "testOnly": false,
+   "query": {
+    "type": "object",
+    "properties": {
+     "day": {
+      "type": "string",
+      "maxLength": 64
+     },
+     "from": {
+      "type": "string",
+      "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+     },
+     "to": {
+      "type": "string",
+      "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+     },
+     "format": {
+      "type": "string",
+      "enum": [
+       "json",
+       "csv"
+      ]
+     }
+    }
+   },
+   "body": null
+  },
+  {
+   "id": "printJobsList",
+   "method": "GET",
+   "path": "/print-jobs",
+   "auth": "staff",
+   "permissions": [
+    "bill.manage"
+   ],
+   "bodyKind": null,
+   "responseKind": "json",
+   "csv": false,
+   "status": 200,
+   "testOnly": false,
+   "query": {
+    "type": "object",
+    "properties": {
+     "status": {
+      "type": "string",
+      "pattern": "^[a-z]+(,[a-z]+)*$"
+     },
+     "printer_id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64
+     },
+     "kind": {
+      "type": "string",
+      "enum": [
+       "kot",
+       "bill",
+       "test",
+       "report",
+       "drawer"
+      ]
+     },
+     "limit": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 500
+     }
+    }
+   },
+   "body": null
+  },
+  {
+   "id": "printJobReprint",
+   "method": "POST",
+   "path": "/print-jobs/:id/reprint",
+   "auth": "staff",
+   "permissions": [
+    "bill.manage"
+   ],
+   "bodyKind": null,
+   "responseKind": "json",
+   "csv": false,
+   "status": 201,
+   "testOnly": false,
+   "query": null,
+   "body": null
+  },
+  {
+   "id": "printJobCancel",
+   "method": "POST",
+   "path": "/print-jobs/:id/cancel",
+   "auth": "staff",
+   "permissions": [
+    "bill.manage"
+   ],
+   "bodyKind": null,
+   "responseKind": "json",
+   "csv": false,
+   "status": 200,
+   "testOnly": false,
+   "query": null,
+   "body": null
+  },
+  {
+   "id": "printJobPreview",
+   "method": "GET",
+   "path": "/print-jobs/:id/preview",
+   "auth": "staff",
+   "permissions": [
+    "bill.manage"
+   ],
+   "bodyKind": null,
+   "responseKind": "png",
+   "csv": false,
+   "status": 200,
+   "testOnly": false,
+   "query": null,
+   "body": null
+  },
+  {
+   "id": "printerRetry",
+   "method": "POST",
+   "path": "/printers/:id/retry",
+   "auth": "staff",
+   "permissions": [
+    "bill.manage"
+   ],
+   "bodyKind": null,
+   "responseKind": "json",
+   "csv": false,
+   "status": 200,
+   "testOnly": false,
+   "query": null,
+   "body": null
+  },
+  {
+   "id": "callsList",
+   "method": "GET",
+   "path": "/calls",
+   "auth": "staff",
+   "permissions": [
+    "calls.handle"
+   ],
+   "bodyKind": null,
+   "responseKind": "json",
+   "csv": false,
+   "status": 200,
+   "testOnly": false,
+   "query": {
+    "type": "object",
+    "properties": {
+     "status": {
+      "type": "string",
+      "enum": [
+       "open",
+       "all"
+      ]
+     }
+    }
+   },
+   "body": null
+  },
+  {
+   "id": "callDone",
+   "method": "POST",
+   "path": "/calls/:id/done",
+   "auth": "staff",
+   "permissions": [
+    "calls.handle"
+   ],
+   "bodyKind": null,
+   "responseKind": "json",
+   "csv": false,
+   "status": 200,
+   "testOnly": false,
+   "query": null,
+   "body": null
+  },
+  {
+   "id": "itemsList",
+   "method": "GET",
+   "path": "/items",
+   "auth": "staff",
+   "permissions": [
+    "items.availability"
+   ],
+   "bodyKind": null,
+   "responseKind": "json",
+   "csv": false,
+   "status": 200,
+   "testOnly": false,
+   "query": {
+    "type": "object",
+    "properties": {
+     "lang": {
+      "type": "string",
+      "enum": [
+       "en",
+       "ur"
+      ]
+     }
+    }
+   },
+   "body": null
+  },
+  {
+   "id": "itemAvailability",
+   "method": "PATCH",
+   "path": "/items/:id/availability",
+   "auth": "staff",
+   "permissions": [
+    "items.availability"
+   ],
+   "bodyKind": "json",
+   "responseKind": "json",
+   "csv": false,
+   "status": 200,
+   "testOnly": false,
+   "query": null,
+   "body": {
+    "type": "object",
+    "properties": {
+     "available": {
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "available"
+    ],
+    "additionalProperties": false
+   }
+  },
+  {
+   "id": "devicesList",
+   "method": "GET",
+   "path": "/devices",
+   "auth": "staff",
+   "permissions": [
+    "devices.block"
+   ],
+   "bodyKind": null,
+   "responseKind": "json",
+   "csv": false,
+   "status": 200,
+   "testOnly": false,
+   "query": null,
+   "body": null
+  },
+  {
+   "id": "deviceBlock",
+   "method": "POST",
+   "path": "/devices/:id/block",
+   "auth": "staff",
+   "permissions": [
+    "devices.block"
+   ],
+   "bodyKind": null,
+   "responseKind": "json",
+   "csv": false,
+   "status": 200,
+   "testOnly": false,
+   "query": null,
+   "body": null
+  },
+  {
+   "id": "deviceUnblock",
+   "method": "POST",
+   "path": "/devices/:id/unblock",
+   "auth": "staff",
+   "permissions": [
+    "devices.block"
+   ],
+   "bodyKind": null,
+   "responseKind": "json",
+   "csv": false,
+   "status": 200,
+   "testOnly": false,
+   "query": null,
+   "body": null
+  },
+  {
+   "id": "adminCategoriesList",
+   "method": "GET",
+   "path": "/admin/categories",
+   "auth": "staff",
+   "permissions": [
+    "menu.edit"
+   ],
+   "bodyKind": null,
+   "responseKind": "json",
+   "csv": false,
+   "status": 200,
+   "testOnly": false,
+   "query": null,
+   "body": null
+  },
+  {
+   "id": "adminCategoryCreate",
+   "method": "POST",
+   "path": "/admin/categories",
+   "auth": "staff",
+   "permissions": [
+    "menu.edit"
+   ],
+   "bodyKind": "json",
+   "responseKind": "json",
+   "csv": false,
+   "status": 201,
+   "testOnly": false,
+   "query": null,
+   "body": {
+    "type": "object",
+    "properties": {
+     "name_en": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 80,
+      "x-trim": true
+     },
+     "name_ur": {
+      "type": "string",
+      "maxLength": 80,
+      "x-trim": true
+     },
+     "sort": {
+      "type": "integer",
+      "minimum": -9007199254740991,
+      "maximum": 9007199254740991
+     },
+     "active": {
+      "type": "boolean"
+     },
+     "printer_id": {
+      "anyOf": [
+       {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 64
+       },
+       {
+        "type": "null"
+       }
+      ]
+     }
+    },
+    "required": [
+     "name_en"
+    ],
+    "additionalProperties": false
+   }
+  },
+  {
+   "id": "adminCategoryUpdate",
+   "method": "PATCH",
+   "path": "/admin/categories/:id",
+   "auth": "staff",
+   "permissions": [
+    "menu.edit"
+   ],
+   "bodyKind": "json",
+   "responseKind": "json",
+   "csv": false,
+   "status": 200,
+   "testOnly": false,
+   "query": null,
+   "body": {
+    "type": "object",
+    "properties": {
+     "name_en": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 80,
+      "x-trim": true
+     },
+     "name_ur": {
+      "type": "string",
+      "maxLength": 80,
+      "x-trim": true
+     },
+     "sort": {
+      "type": "integer",
+      "minimum": -9007199254740991,
+      "maximum": 9007199254740991
+     },
+     "active": {
+      "type": "boolean"
+     },
+     "printer_id": {
+      "anyOf": [
+       {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 64
+       },
+       {
+        "type": "null"
+       }
+      ]
+     }
+    },
+    "additionalProperties": false
+   }
+  },
+  {
+   "id": "adminCategoryDelete",
+   "method": "DELETE",
+   "path": "/admin/categories/:id",
+   "auth": "staff",
+   "permissions": [
+    "menu.edit"
+   ],
+   "bodyKind": null,
+   "responseKind": "json",
+   "csv": false,
+   "status": 200,
+   "testOnly": false,
+   "query": null,
+   "body": null
+  },
+  {
+   "id": "adminItemsList",
+   "method": "GET",
+   "path": "/admin/items",
+   "auth": "staff",
+   "permissions": [
+    "menu.edit"
+   ],
+   "bodyKind": null,
+   "responseKind": "json",
+   "csv": false,
+   "status": 200,
+   "testOnly": false,
+   "query": null,
+   "body": null
+  },
+  {
+   "id": "adminItemCreate",
+   "method": "POST",
+   "path": "/admin/items",
+   "auth": "staff",
+   "permissions": [
+    "menu.edit"
+   ],
+   "bodyKind": "json",
+   "responseKind": "json",
+   "csv": false,
+   "status": 201,
+   "testOnly": false,
+   "query": null,
+   "body": {
+    "type": "object",
+    "properties": {
+     "category_id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64
+     },
+     "name_en": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 80,
+      "x-trim": true
+     },
+     "name_ur": {
+      "type": "string",
+      "maxLength": 80,
+      "x-trim": true
+     },
+     "desc_en": {
+      "type": "string",
+      "maxLength": 300,
+      "x-trim": true
+     },
+     "desc_ur": {
+      "type": "string",
+      "maxLength": 300,
+      "x-trim": true
+     },
+     "base_price": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 10000000000
+     },
+     "tags": {
+      "maxItems": 5,
+      "type": "array",
+      "items": {
+       "type": "string",
+       "enum": [
+        "spicy",
+        "new",
+        "popular",
+        "veg",
+        "chef_special"
+       ]
+      }
+     },
+     "available": {
+      "type": "boolean"
+     },
+     "sort": {
+      "type": "integer",
+      "minimum": -9007199254740991,
+      "maximum": 9007199254740991
+     }
+    },
+    "required": [
+     "category_id",
+     "name_en",
+     "base_price"
+    ],
+    "additionalProperties": false
+   }
+  },
+  {
+   "id": "adminItemGet",
+   "method": "GET",
+   "path": "/admin/items/:id",
+   "auth": "staff",
+   "permissions": [
+    "menu.edit"
+   ],
+   "bodyKind": null,
+   "responseKind": "json",
+   "csv": false,
+   "status": 200,
+   "testOnly": false,
+   "query": null,
+   "body": null
+  },
+  {
+   "id": "adminItemUpdate",
+   "method": "PATCH",
+   "path": "/admin/items/:id",
+   "auth": "staff",
+   "permissions": [
+    "menu.edit"
+   ],
+   "bodyKind": "json",
+   "responseKind": "json",
+   "csv": false,
+   "status": 200,
+   "testOnly": false,
+   "query": null,
+   "body": {
+    "type": "object",
+    "properties": {
+     "category_id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64
+     },
+     "name_en": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 80,
+      "x-trim": true
+     },
+     "name_ur": {
+      "type": "string",
+      "maxLength": 80,
+      "x-trim": true
+     },
+     "desc_en": {
+      "type": "string",
+      "maxLength": 300,
+      "x-trim": true
+     },
+     "desc_ur": {
+      "type": "string",
+      "maxLength": 300,
+      "x-trim": true
+     },
+     "base_price": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 10000000000
+     },
+     "tags": {
+      "maxItems": 5,
+      "type": "array",
+      "items": {
+       "type": "string",
+       "enum": [
+        "spicy",
+        "new",
+        "popular",
+        "veg",
+        "chef_special"
+       ]
+      }
+     },
+     "available": {
+      "type": "boolean"
+     },
+     "sort": {
+      "type": "integer",
+      "minimum": -9007199254740991,
+      "maximum": 9007199254740991
+     }
+    },
+    "additionalProperties": false
+   }
+  },
+  {
+   "id": "adminItemDelete",
+   "method": "DELETE",
+   "path": "/admin/items/:id",
+   "auth": "staff",
+   "permissions": [
+    "menu.edit"
+   ],
+   "bodyKind": null,
+   "responseKind": "json",
+   "csv": false,
+   "status": 200,
+   "testOnly": false,
+   "query": null,
+   "body": null
+  },
+  {
+   "id": "adminItemImage",
+   "method": "POST",
+   "path": "/admin/items/:id/image",
+   "auth": "staff",
+   "permissions": [
+    "menu.edit"
+   ],
+   "bodyKind": "image",
+   "responseKind": "json",
+   "csv": false,
+   "status": 200,
+   "testOnly": false,
+   "query": null,
+   "body": null
+  },
+  {
+   "id": "adminItemImageDelete",
+   "method": "DELETE",
+   "path": "/admin/items/:id/image",
+   "auth": "staff",
+   "permissions": [
+    "menu.edit"
+   ],
+   "bodyKind": null,
+   "responseKind": "json",
+   "csv": false,
+   "status": 200,
+   "testOnly": false,
+   "query": null,
+   "body": null
+  },
+  {
+   "id": "adminVariantCreate",
+   "method": "POST",
+   "path": "/admin/variants",
+   "auth": "staff",
+   "permissions": [
+    "menu.edit"
+   ],
+   "bodyKind": "json",
+   "responseKind": "json",
+   "csv": false,
+   "status": 201,
+   "testOnly": false,
+   "query": null,
+   "body": {
+    "type": "object",
+    "properties": {
+     "item_id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64
+     },
+     "name_en": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 80,
+      "x-trim": true
+     },
+     "name_ur": {
+      "type": "string",
+      "maxLength": 80,
+      "x-trim": true
+     },
+     "price": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 10000000000
+     },
+     "sort": {
+      "type": "integer",
+      "minimum": -9007199254740991,
+      "maximum": 9007199254740991
+     }
+    },
+    "required": [
+     "item_id",
+     "name_en",
+     "price"
+    ],
+    "additionalProperties": false
+   }
+  },
+  {
+   "id": "adminVariantUpdate",
+   "method": "PATCH",
+   "path": "/admin/variants/:id",
+   "auth": "staff",
+   "permissions": [
+    "menu.edit"
+   ],
+   "bodyKind": "json",
+   "responseKind": "json",
+   "csv": false,
+   "status": 200,
+   "testOnly": false,
+   "query": null,
+   "body": {
+    "type": "object",
+    "properties": {
+     "name_en": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 80,
+      "x-trim": true
+     },
+     "name_ur": {
+      "type": "string",
+      "maxLength": 80,
+      "x-trim": true
+     },
+     "price": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 10000000000
+     },
+     "sort": {
+      "type": "integer",
+      "minimum": -9007199254740991,
+      "maximum": 9007199254740991
+     }
+    },
+    "additionalProperties": false
+   }
+  },
+  {
+   "id": "adminVariantDelete",
+   "method": "DELETE",
+   "path": "/admin/variants/:id",
+   "auth": "staff",
+   "permissions": [
+    "menu.edit"
+   ],
+   "bodyKind": null,
+   "responseKind": "json",
+   "csv": false,
+   "status": 200,
+   "testOnly": false,
+   "query": null,
+   "body": null
+  },
+  {
+   "id": "adminAddonCreate",
+   "method": "POST",
+   "path": "/admin/addons",
+   "auth": "staff",
+   "permissions": [
+    "menu.edit"
+   ],
+   "bodyKind": "json",
+   "responseKind": "json",
+   "csv": false,
+   "status": 201,
+   "testOnly": false,
+   "query": null,
+   "body": {
+    "type": "object",
+    "properties": {
+     "item_id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64
+     },
+     "name_en": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 80,
+      "x-trim": true
+     },
+     "name_ur": {
+      "type": "string",
+      "maxLength": 80,
+      "x-trim": true
+     },
+     "price": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 10000000000
+     },
+     "max_qty": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 20
+     },
+     "available": {
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "item_id",
+     "name_en",
+     "price"
+    ],
+    "additionalProperties": false
+   }
+  },
+  {
+   "id": "adminAddonUpdate",
+   "method": "PATCH",
+   "path": "/admin/addons/:id",
+   "auth": "staff",
+   "permissions": [
+    "menu.edit"
+   ],
+   "bodyKind": "json",
+   "responseKind": "json",
+   "csv": false,
+   "status": 200,
+   "testOnly": false,
+   "query": null,
+   "body": {
+    "type": "object",
+    "properties": {
+     "name_en": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 80,
+      "x-trim": true
+     },
+     "name_ur": {
+      "type": "string",
+      "maxLength": 80,
+      "x-trim": true
+     },
+     "price": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 10000000000
+     },
+     "max_qty": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 20
+     },
+     "available": {
+      "type": "boolean"
+     }
+    },
+    "additionalProperties": false
+   }
+  },
+  {
+   "id": "adminAddonDelete",
+   "method": "DELETE",
+   "path": "/admin/addons/:id",
+   "auth": "staff",
+   "permissions": [
+    "menu.edit"
+   ],
+   "bodyKind": null,
+   "responseKind": "json",
+   "csv": false,
+   "status": 200,
+   "testOnly": false,
+   "query": null,
+   "body": null
+  },
+  {
+   "id": "adminTablesList",
+   "method": "GET",
+   "path": "/admin/tables",
+   "auth": "staff",
+   "permissions": [
+    "tables.manage"
+   ],
+   "bodyKind": null,
+   "responseKind": "json",
+   "csv": false,
+   "status": 200,
+   "testOnly": false,
+   "query": null,
+   "body": null
+  },
+  {
+   "id": "adminTableCreate",
+   "method": "POST",
+   "path": "/admin/tables",
+   "auth": "staff",
+   "permissions": [
+    "tables.manage"
+   ],
+   "bodyKind": "json",
+   "responseKind": "json",
+   "csv": false,
+   "status": 201,
+   "testOnly": false,
+   "query": null,
+   "body": {
+    "type": "object",
+    "properties": {
+     "label": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 20,
+      "pattern": "^[\\p{L}\\p{N} _-]+$",
+      "x-trim": true
+     },
+     "area": {
+      "type": "string",
+      "maxLength": 40,
+      "x-trim": true
+     },
+     "seats": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 50
+     },
+     "sort": {
+      "type": "integer",
+      "minimum": -9007199254740991,
+      "maximum": 9007199254740991
+     }
+    },
+    "required": [
+     "label"
+    ],
+    "additionalProperties": false
+   }
+  },
+  {
+   "id": "adminTableUpdate",
+   "method": "PATCH",
+   "path": "/admin/tables/:id",
+   "auth": "staff",
+   "permissions": [
+    "tables.manage"
+   ],
+   "bodyKind": "json",
+   "responseKind": "json",
+   "csv": false,
+   "status": 200,
+   "testOnly": false,
+   "query": null,
+   "body": {
+    "type": "object",
+    "properties": {
+     "label": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 20,
+      "pattern": "^[\\p{L}\\p{N} _-]+$",
+      "x-trim": true
+     },
+     "area": {
+      "type": "string",
+      "maxLength": 40,
+      "x-trim": true
+     },
+     "seats": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 50
+     },
+     "sort": {
+      "type": "integer",
+      "minimum": -9007199254740991,
+      "maximum": 9007199254740991
+     }
+    },
+    "additionalProperties": false
+   }
+  },
+  {
+   "id": "adminTableDelete",
+   "method": "DELETE",
+   "path": "/admin/tables/:id",
+   "auth": "staff",
+   "permissions": [
+    "tables.manage"
+   ],
+   "bodyKind": null,
+   "responseKind": "json",
+   "csv": false,
+   "status": 200,
+   "testOnly": false,
+   "query": null,
+   "body": null
+  },
+  {
+   "id": "adminTableRegenerateToken",
+   "method": "POST",
+   "path": "/admin/tables/:id/regenerate-token",
+   "auth": "staff",
+   "permissions": [
+    "tables.manage"
+   ],
+   "bodyKind": null,
+   "responseKind": "json",
+   "csv": false,
+   "status": 200,
+   "testOnly": false,
+   "query": null,
+   "body": null
+  },
+  {
+   "id": "adminQrCards",
+   "method": "GET",
+   "path": "/admin/qr-cards",
+   "auth": "staff",
+   "permissions": [
+    "tables.manage"
+   ],
+   "bodyKind": null,
+   "responseKind": "json",
+   "csv": false,
+   "status": 200,
+   "testOnly": false,
+   "query": null,
+   "body": null
+  },
+  {
+   "id": "setupStatus",
+   "method": "GET",
+   "path": "/setup",
+   "auth": "none",
+   "permissions": [],
+   "bodyKind": null,
+   "responseKind": "json",
+   "csv": false,
+   "status": 200,
+   "testOnly": false,
+   "query": null,
+   "body": null
+  },
+  {
+   "id": "setupComplete",
+   "method": "POST",
+   "path": "/setup",
+   "auth": "none",
+   "permissions": [],
+   "bodyKind": "json",
+   "responseKind": "json",
+   "csv": false,
+   "status": 201,
+   "testOnly": false,
+   "query": null,
+   "body": {
+    "type": "object",
+    "properties": {
+     "restaurant_name": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 80,
+      "x-trim": true
+     },
+     "restaurant_name_ur": {
+      "type": "string",
+      "maxLength": 80,
+      "x-trim": true
+     },
+     "address": {
+      "type": "string",
+      "maxLength": 200,
+      "x-trim": true
+     },
+     "phone": {
+      "type": "string",
+      "maxLength": 40,
+      "x-trim": true
+     },
+     "tables": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 200
+     },
+     "owner_name": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 80,
+      "x-trim": true
+     },
+     "owner_pin": {
+      "type": "string",
+      "pattern": "^\\d{4,6}$"
+     },
+     "wifi_ssid": {
+      "type": "string",
+      "maxLength": 32,
+      "x-trim": true
+     },
+     "wifi_password": {
+      "type": "string",
+      "maxLength": 63,
+      "x-trim": true
+     },
+     "wifi_type": {
+      "type": "string",
+      "enum": [
+       "WPA",
+       "WEP",
+       "nopass"
+      ]
+     },
+     "default_lang": {
+      "type": "string",
+      "enum": [
+       "en",
+       "ur"
+      ]
+     },
+     "printers": {
+      "maxItems": 10,
+      "type": "array",
+      "items": {
+       "type": "object",
+       "properties": {
+        "name": {
+         "type": "string",
+         "minLength": 1,
+         "maxLength": 80,
+         "x-trim": true
+        },
+        "connection": {
+         "type": "string",
+         "enum": [
+          "lan",
+          "usb",
+          "bluetooth"
+         ]
+        },
+        "address": {
+         "type": "string",
+         "maxLength": 120,
+         "x-trim": true
+        },
+        "paper_width": {
+         "anyOf": [
+          {
+           "type": "number",
+           "const": 58
+          },
+          {
+           "type": "number",
+           "const": 80
+          }
+         ]
+        },
+        "use_for": {
+         "type": "string",
+         "enum": [
+          "kitchen",
+          "bar",
+          "bill",
+          "all"
+         ]
+        },
+        "active": {
+         "type": "boolean"
+        },
+        "open_drawer": {
+         "type": "boolean"
+        }
+       },
+       "required": [
+        "name",
+        "connection",
+        "address"
+       ],
+       "additionalProperties": false
+      }
+     },
+     "sample_menu": {
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "restaurant_name",
+     "tables",
+     "owner_pin"
+    ],
+    "additionalProperties": false
+   }
+  },
+  {
+   "id": "adminUsersList",
+   "method": "GET",
+   "path": "/admin/users",
+   "auth": "staff",
+   "permissions": [
+    "staff.manage"
+   ],
+   "bodyKind": null,
+   "responseKind": "json",
+   "csv": false,
+   "status": 200,
+   "testOnly": false,
+   "query": null,
+   "body": null
+  },
+  {
+   "id": "adminUserCreate",
+   "method": "POST",
+   "path": "/admin/users",
+   "auth": "staff",
+   "permissions": [
+    "staff.manage"
+   ],
+   "bodyKind": "json",
+   "responseKind": "json",
+   "csv": false,
+   "status": 201,
+   "testOnly": false,
+   "query": null,
+   "body": {
+    "type": "object",
+    "properties": {
+     "name": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 80,
+      "x-trim": true
+     },
+     "role": {
+      "type": "string",
+      "enum": [
+       "owner",
+       "manager",
+       "cashier",
+       "waiter",
+       "kitchen"
+      ]
+     },
+     "pin": {
+      "type": "string",
+      "pattern": "^\\d{4,6}$"
+     },
+     "active": {
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "name",
+     "role",
+     "pin"
+    ],
+    "additionalProperties": false
+   }
+  },
+  {
+   "id": "adminUserUpdate",
+   "method": "PATCH",
+   "path": "/admin/users/:id",
+   "auth": "staff",
+   "permissions": [
+    "staff.manage"
+   ],
+   "bodyKind": "json",
+   "responseKind": "json",
+   "csv": false,
+   "status": 200,
+   "testOnly": false,
+   "query": null,
+   "body": {
+    "type": "object",
+    "properties": {
+     "name": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 80,
+      "x-trim": true
+     },
+     "role": {
+      "type": "string",
+      "enum": [
+       "owner",
+       "manager",
+       "cashier",
+       "waiter",
+       "kitchen"
+      ]
+     },
+     "pin": {
+      "type": "string",
+      "pattern": "^\\d{4,6}$"
+     },
+     "active": {
+      "type": "boolean"
+     }
+    },
+    "additionalProperties": false
+   }
+  },
+  {
+   "id": "adminUserDelete",
+   "method": "DELETE",
+   "path": "/admin/users/:id",
+   "auth": "staff",
+   "permissions": [
+    "staff.manage"
+   ],
+   "bodyKind": null,
+   "responseKind": "json",
+   "csv": false,
+   "status": 200,
+   "testOnly": false,
+   "query": null,
+   "body": null
+  },
+  {
+   "id": "adminSettingsGet",
+   "method": "GET",
+   "path": "/admin/settings",
+   "auth": "staff",
+   "permissions": [
+    "settings.manage"
+   ],
+   "bodyKind": null,
+   "responseKind": "json",
+   "csv": false,
+   "status": 200,
+   "testOnly": false,
+   "query": null,
+   "body": null
+  },
+  {
+   "id": "adminSettingsUpdate",
+   "method": "PUT",
+   "path": "/admin/settings",
+   "auth": "staff",
+   "permissions": [
+    "settings.manage"
+   ],
+   "bodyKind": "json",
+   "responseKind": "json",
+   "csv": false,
+   "status": 200,
+   "testOnly": false,
+   "query": null,
+   "body": {
+    "type": "object",
+    "properties": {
+     "restaurant_name": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 80,
+      "x-trim": true
+     },
+     "restaurant_name_ur": {
+      "type": "string",
+      "maxLength": 80,
+      "x-trim": true
+     },
+     "address": {
+      "type": "string",
+      "maxLength": 200,
+      "x-trim": true
+     },
+     "phone": {
+      "type": "string",
+      "maxLength": 40,
+      "x-trim": true
+     },
+     "ntn": {
+      "type": "string",
+      "maxLength": 40,
+      "x-trim": true
+     },
+     "currency": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 8,
+      "x-trim": true
+     },
+     "tax_rate_bp": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 10000
+     },
+     "tax_inclusive": {
+      "type": "boolean"
+     },
+     "tax_on_service_charge": {
+      "type": "boolean"
+     },
+     "service_charge_bp": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 10000
+     },
+     "rounding": {
+      "anyOf": [
+       {
+        "type": "number",
+        "const": 0
+       },
+       {
+        "type": "number",
+        "const": 100
+       },
+       {
+        "type": "number",
+        "const": 500
+       },
+       {
+        "type": "number",
+        "const": 1000
+       }
+      ]
+     },
+     "order_approval": {
+      "type": "string",
+      "enum": [
+       "off",
+       "first",
+       "all"
+      ]
+     },
+     "languages": {
+      "minItems": 1,
+      "type": "array",
+      "items": {
+       "type": "string",
+       "enum": [
+        "en",
+        "ur"
+       ]
+      }
+     },
+     "default_lang": {
+      "type": "string",
+      "enum": [
+       "en",
+       "ur"
+      ]
+     },
+     "show_unavailable_items": {
+      "type": "boolean"
+     },
+     "wifi_ssid": {
+      "type": "string",
+      "maxLength": 64,
+      "x-trim": true
+     },
+     "wifi_password": {
+      "type": "string",
+      "maxLength": 64,
+      "x-trim": true
+     },
+     "wifi_type": {
+      "type": "string",
+      "enum": [
+       "WPA",
+       "WEP",
+       "nopass"
+      ]
+     },
+     "discount_limits": {
+      "type": "object",
+      "properties": {
+       "cashier_bp": {
+        "type": "integer",
+        "minimum": 0,
+        "maximum": 10000
+       },
+       "manager_bp": {
+        "type": "integer",
+        "minimum": 0,
+        "maximum": 10000
+       }
+      },
+      "required": [
+       "cashier_bp",
+       "manager_bp"
+      ]
+     },
+     "server_url": {
+      "anyOf": [
+       {
+        "type": "string",
+        "const": ""
+       },
+       {
+        "type": "string",
+        "pattern": "^https?:\\/\\/[^\\s/]+(:\\d+)?\\/?$",
+        "x-trim": true
+       }
+      ]
+     },
+     "bill_footer": {
+      "type": "string",
+      "maxLength": 200,
+      "x-trim": true
+     },
+     "slip_lang": {
+      "type": "string",
+      "enum": [
+       "en",
+       "ur",
+       "both"
+      ]
+     }
+    },
+    "additionalProperties": false
+   }
+  },
+  {
+   "id": "adminLogo",
+   "method": "POST",
+   "path": "/admin/settings/logo",
+   "auth": "staff",
+   "permissions": [
+    "settings.manage"
+   ],
+   "bodyKind": "image",
+   "responseKind": "json",
+   "csv": false,
+   "status": 200,
+   "testOnly": false,
+   "query": null,
+   "body": null
+  },
+  {
+   "id": "adminPrintersList",
+   "method": "GET",
+   "path": "/admin/printers",
+   "auth": "staff",
+   "permissions": [
+    "settings.manage"
+   ],
+   "bodyKind": null,
+   "responseKind": "json",
+   "csv": false,
+   "status": 200,
+   "testOnly": false,
+   "query": null,
+   "body": null
+  },
+  {
+   "id": "adminPrinterCreate",
+   "method": "POST",
+   "path": "/admin/printers",
+   "auth": "staff",
+   "permissions": [
+    "settings.manage"
+   ],
+   "bodyKind": "json",
+   "responseKind": "json",
+   "csv": false,
+   "status": 201,
+   "testOnly": false,
+   "query": null,
+   "body": {
+    "type": "object",
+    "properties": {
+     "name": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 80,
+      "x-trim": true
+     },
+     "connection": {
+      "type": "string",
+      "enum": [
+       "lan",
+       "usb",
+       "bluetooth"
+      ]
+     },
+     "address": {
+      "type": "string",
+      "maxLength": 120,
+      "x-trim": true
+     },
+     "paper_width": {
+      "anyOf": [
+       {
+        "type": "number",
+        "const": 58
+       },
+       {
+        "type": "number",
+        "const": 80
+       }
+      ]
+     },
+     "use_for": {
+      "type": "string",
+      "enum": [
+       "kitchen",
+       "bar",
+       "bill",
+       "all"
+      ]
+     },
+     "active": {
+      "type": "boolean"
+     },
+     "open_drawer": {
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "name",
+     "connection",
+     "address"
+    ],
+    "additionalProperties": false
+   }
+  },
+  {
+   "id": "adminPrinterUpdate",
+   "method": "PATCH",
+   "path": "/admin/printers/:id",
+   "auth": "staff",
+   "permissions": [
+    "settings.manage"
+   ],
+   "bodyKind": "json",
+   "responseKind": "json",
+   "csv": false,
+   "status": 200,
+   "testOnly": false,
+   "query": null,
+   "body": {
+    "type": "object",
+    "properties": {
+     "name": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 80,
+      "x-trim": true
+     },
+     "connection": {
+      "type": "string",
+      "enum": [
+       "lan",
+       "usb",
+       "bluetooth"
+      ]
+     },
+     "address": {
+      "type": "string",
+      "maxLength": 120,
+      "x-trim": true
+     },
+     "paper_width": {
+      "anyOf": [
+       {
+        "type": "number",
+        "const": 58
+       },
+       {
+        "type": "number",
+        "const": 80
+       }
+      ]
+     },
+     "use_for": {
+      "type": "string",
+      "enum": [
+       "kitchen",
+       "bar",
+       "bill",
+       "all"
+      ]
+     },
+     "active": {
+      "type": "boolean"
+     },
+     "open_drawer": {
+      "type": "boolean"
+     }
+    },
+    "additionalProperties": false
+   }
+  },
+  {
+   "id": "adminPrinterDelete",
+   "method": "DELETE",
+   "path": "/admin/printers/:id",
+   "auth": "staff",
+   "permissions": [
+    "settings.manage"
+   ],
+   "bodyKind": null,
+   "responseKind": "json",
+   "csv": false,
+   "status": 200,
+   "testOnly": false,
+   "query": null,
+   "body": null
+  },
+  {
+   "id": "adminPrinterTest",
+   "method": "POST",
+   "path": "/admin/printers/:id/test",
+   "auth": "staff",
+   "permissions": [
+    "settings.manage"
+   ],
+   "bodyKind": null,
+   "responseKind": "json",
+   "csv": false,
+   "status": 200,
+   "testOnly": false,
+   "query": null,
+   "body": null
+  },
+  {
+   "id": "adminBackupDownload",
+   "method": "GET",
+   "path": "/admin/backup",
+   "auth": "staff",
+   "permissions": [
+    "backup.manage"
+   ],
+   "bodyKind": null,
+   "responseKind": "file",
+   "csv": false,
+   "status": 200,
+   "testOnly": false,
+   "query": null,
+   "body": null
+  },
+  {
+   "id": "adminRestore",
+   "method": "POST",
+   "path": "/admin/restore",
+   "auth": "staff",
+   "permissions": [
+    "backup.manage"
+   ],
+   "bodyKind": "file",
+   "responseKind": "json",
+   "csv": false,
+   "status": 200,
+   "testOnly": false,
+   "query": null,
+   "body": null
+  },
+  {
+   "id": "adminBackupsList",
+   "method": "GET",
+   "path": "/admin/backups",
+   "auth": "staff",
+   "permissions": [
+    "backup.manage"
+   ],
+   "bodyKind": null,
+   "responseKind": "json",
+   "csv": false,
+   "status": 200,
+   "testOnly": false,
+   "query": null,
+   "body": null
+  },
+  {
+   "id": "adminBackupCreate",
+   "method": "POST",
+   "path": "/admin/backups",
+   "auth": "staff",
+   "permissions": [
+    "backup.manage"
+   ],
+   "bodyKind": null,
+   "responseKind": "json",
+   "csv": false,
+   "status": 201,
+   "testOnly": false,
+   "query": null,
+   "body": null
+  },
+  {
+   "id": "adminBackupFolder",
+   "method": "PUT",
+   "path": "/admin/backups/folder",
+   "auth": "staff",
+   "permissions": [
+    "backup.manage"
+   ],
+   "bodyKind": "json",
+   "responseKind": "json",
+   "csv": false,
+   "status": 200,
+   "testOnly": false,
+   "query": null,
+   "body": {
+    "type": "object",
+    "properties": {
+     "extra_folder": {
+      "type": "string",
+      "maxLength": 260,
+      "x-trim": true
+     }
+    },
+    "required": [
+     "extra_folder"
+    ],
+    "additionalProperties": false
+   }
+  },
+  {
+   "id": "adminBackupGet",
+   "method": "GET",
+   "path": "/admin/backups/:name",
+   "auth": "staff",
+   "permissions": [
+    "backup.manage"
+   ],
+   "bodyKind": null,
+   "responseKind": "file",
+   "csv": false,
+   "status": 200,
+   "testOnly": false,
+   "query": null,
+   "body": null
+  },
+  {
+   "id": "adminBackupRestore",
+   "method": "POST",
+   "path": "/admin/backups/:name/restore",
+   "auth": "staff",
+   "permissions": [
+    "backup.manage"
+   ],
+   "bodyKind": null,
+   "responseKind": "json",
+   "csv": false,
+   "status": 200,
+   "testOnly": false,
+   "query": null,
+   "body": null
+  },
+  {
+   "id": "systemInfo",
+   "method": "GET",
+   "path": "/system/info",
+   "auth": "staff",
+   "permissions": [
+    "system.info"
+   ],
+   "bodyKind": null,
+   "responseKind": "json",
+   "csv": false,
+   "status": 200,
+   "testOnly": false,
+   "query": null,
+   "body": null
+  },
+  {
+   "id": "testReset",
+   "method": "POST",
+   "path": "/__test__/reset",
+   "auth": "none",
+   "permissions": [],
+   "bodyKind": "json",
+   "responseKind": "json",
+   "csv": false,
+   "status": 200,
+   "testOnly": true,
+   "query": null,
+   "body": {
+    "type": "object",
+    "properties": {
+     "seed": {
+      "type": "string",
+      "enum": [
+       "demo",
+       "empty",
+       "fresh"
+      ]
+     },
+     "limits": {
+      "type": "object",
+      "properties": {
+       "order_interval_ms": {
+        "type": "integer",
+        "minimum": 0,
+        "maximum": 9007199254740991
+       },
+       "calls_per_hour": {
+        "type": "integer",
+        "minimum": 0,
+        "maximum": 9007199254740991
+       },
+       "print_retry_ms": {
+        "type": "integer",
+        "minimum": 10,
+        "maximum": 9007199254740991
+       }
+      },
+      "additionalProperties": false
+     }
+    },
+    "additionalProperties": false
+   }
+  },
+  {
+   "id": "testClock",
+   "method": "POST",
+   "path": "/__test__/clock",
+   "auth": "none",
+   "permissions": [],
+   "bodyKind": "json",
+   "responseKind": "json",
+   "csv": false,
+   "status": 200,
+   "testOnly": true,
+   "query": null,
+   "body": {
+    "type": "object",
+    "properties": {
+     "advance_ms": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 9007199254740991
+     }
+    },
+    "required": [
+     "advance_ms"
+    ],
+    "additionalProperties": false
+   }
+  }
+ ]
+}
