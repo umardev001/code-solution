@@ -163,7 +163,8 @@ Add-Type -TypeDefinition $src
 let psDir: string | null = null;
 
 function isDevicePath(address: string): boolean {
-  return address.startsWith('/') || address.startsWith('\\\\.\\') || /^(LPT\d|COM\d+)$/i.test(address);
+  // /dev/usb/lp0, \\.\COM3, LPT1, COM3, or a plain file path such as C:\print\out.bin
+  return address.startsWith('/') || address.startsWith('\\\\.\\') || /^(LPT\d|COM\d+)$/i.test(address) || /^[A-Za-z]:[\\/]/.test(address);
 }
 
 async function sendUsb(address: string, data: Buffer): Promise<void> {
