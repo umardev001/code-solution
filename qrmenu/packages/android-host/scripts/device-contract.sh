@@ -30,6 +30,8 @@ adb logcat -c || true
 # -g: grant the runtime permissions (notifications, Bluetooth) so no dialog blocks the test
 adb install -r -g "$APK"
 # debug builds only: the /api/v1/__test__ endpoints the tests need
+# a server already running (opened from the app) would ignore the flag: start fresh
+adb shell am force-stop "$PKG"
 adb shell am start-foreground-service -n "$PKG/.ServerService" --ez test_api true
 adb forward "tcp:$PORT" tcp:8080
 
@@ -52,3 +54,17 @@ HOST_URL="http://127.0.0.1:$PORT" npx tsx packages/android-host/scripts/cross-ba
 
 # the service is still alive after the whole suite
 adb shell dumpsys activity services "$PKG" | grep -q "ServerService" && echo "service: still running"
+
+# Section 15 load test for Version A: 30 phones on 15 tables, 50 orders/hour for 4 hours.
+# LOAD_SPEED=60 plays the 4 hours in 4 minutes; LOAD_SPEED=1 is the real 4 hours. 0 = skip.
+if [ "${LOAD_SPEED:-0}" != "0" ]; then
+  # a phone may order once per 20 s: a faster run shrinks that wait by the same factor
+  interval=$((20000 / LOAD_SPEED))
+  curl -fsS -X POST -H 'content-type: application/json' -d "{\"seed\":\"demo\",\"limits\":{\"order_interval_ms\":$interval}}" "http://127.0.0.1:$PORT/api/v1/__test__/reset" > /dev/null
+  adb shell dumpsys meminfo "$PKG" | grep -E "TOTAL PSS|TOTAL:" | head -2 > "$OUT/memory-before.txt" || true
+  node scripts/load-test.mjs --url "http://127.0.0.1:$PORT" --pin 1234 --hours 4 --rate 50 --phones 30 --per-table 2 \
+    --speed "$LOAD_SPEED" --out "$OUT/load-test-result.json"
+  adb shell dumpsys meminfo "$PKG" | grep -E "TOTAL PSS|TOTAL:" | head -2 > "$OUT/memory-after.txt" || true
+  cat "$OUT/memory-before.txt" "$OUT/memory-after.txt" || true
+  adb shell dumpsys activity services "$PKG" | grep -q "ServerService" && echo "service: still running after the load test"
+fi

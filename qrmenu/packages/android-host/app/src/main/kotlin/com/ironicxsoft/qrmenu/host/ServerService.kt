@@ -69,8 +69,8 @@ class ServerService : Service() {
             startRequested = true
             val prefs = Prefs(this)
             prefs.serverWanted = true
-            if (intent?.hasExtra(EXTRA_TEST_API) == true) prefs.testApi = intent.getBooleanExtra(EXTRA_TEST_API, false)
-            val wantTestApi = BuildConfig.DEBUG && prefs.testApi
+            // test API only for this start, never remembered: a restart is always a normal server
+            val wantTestApi = BuildConfig.DEBUG && intent?.getBooleanExtra(EXTRA_TEST_API, false) == true
             handler.post { startServer(wantTestApi, 1) }
         }
         return START_STICKY
@@ -97,6 +97,12 @@ class ServerService : Service() {
                 version = BuildConfig.VERSION_NAME,
             )
             Backup.hostName = "android"
+            // SQLite's own temp files: Android has no /tmp, use the app's cache folder
+            try {
+                android.system.Os.setenv("SQLITE_TMPDIR", cacheDir.absolutePath, true)
+            } catch (e: Exception) {
+                Log.w(TAG, "SQLITE_TMPDIR: $e")
+            }
             s = QrMenuServer(config, AndroidPlatform(applicationContext))
             s.log = { Log.i(TAG, it) }
             s.start()

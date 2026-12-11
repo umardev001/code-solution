@@ -3,7 +3,10 @@
 Offline restaurant QR ordering system: customer table par lagi QR scan karta hai, restaurant ke
 WiFi par menu khulta hai, order seedha kitchen screen par jata hai. **Internet ki zaroorat nahi.**
 
-Is repo mein abhi **Version B (Desktop + Mobile): Phase 0, 1, 2 aur 3** (spec Section 14) hai:
+Is repo mein **Version B (Desktop + Mobile): Phase 0, 1, 2 aur 3** aur **Version A (Mobile Only): Phase 4**
+(spec Section 14) hain. Version A mein poora server ek Android phone ke andar chalta hai: [packages/android-host](packages/android-host/README.md).
+
+Version B ke phases:
 Phase 1 = QR ordering, kitchen, waiter, admin. Phase 2 = bill, discount, tax, service charge, payments,
 printing (KOT + bill, ESC/POS raster, Urdu), print queue, day open/close (Z-report), reports.
 Phase 3 = Windows tray app + installer (firewall rule), pehli dafa ka setup wizard, backups + restore,
@@ -15,11 +18,12 @@ Staff app (Android APK), load test (200 phones).
 | `packages/server-node` | Fastify + ws + better-sqlite3 server: migrations (Section 6), staff PIN login, menu, tables, QR cards, customer ordering, kitchen board, WebSocket events, photo upload, bills, payments, business day, reports, printing (`src/print/`) |
 | `packages/web` | React + Vite + TypeScript + Tailwind UI: `/t/:table` (customer), `/kitchen`, `/waiter`, `/cashier`, `/admin`, `/login`. English/Urdu (RTL). Saare fonts bundle mein (koi CDN nahi) |
 | `packages/desktop` | **Windows app** "IronicXsoft QR Menu": tray icon, server apne process mein (crash par khud restart), Windows ke saath start, installer (NSIS) + firewall rule. [README](packages/desktop/README.md) |
+| `packages/android-host` | **Version A: Android server app (Kotlin + Ktor CIO)**: wahi API contract, foreground service, web UI APK ke andar, Bluetooth printing, backups share/restore, phone setup checklist. [README](packages/android-host/README.md) |
 | `packages/staff-app` | **Staff app (Android APK)**, Capacitor: server khud dhoondti hai, screen on, vibrate, notification. [README](packages/staff-app/README.md) |
 | `tests/api-contract` | Har endpoint ke HTTP tests. Yahi tests Phase 4 mein Android (Ktor) host par bhi chalenge |
 | `scripts/load-test.mjs` | Load test: 200 phones, 50 orders/ghanta, 4 ghante (ya `--speed 60` se 4 minute mein) |
 | `scripts/e2e-setup.mjs` | Browser se Phase 3 flow: naya install → setup wizard → QR cards → pehla order → backup |
-| `.github/workflows/` (repo root) | `qrmenu-windows.yml` (installer .exe) aur `qrmenu-staff-apk.yml` (signed debug APK) |
+| `.github/workflows/` (repo root) | `qrmenu-windows.yml` (installer .exe), `qrmenu-staff-apk.yml` (Staff APK), `qrmenu-android-host.yml` (Version A server APK + emulator par saare tests) |
 | `scripts/e2e-screenshots.mjs` | Browser (Playwright) se Phase 1 flow + screenshots + offline check |
 | `scripts/e2e-cashier.mjs` | Browser se Phase 2 flow: bill, discount, payment, printers (2 nakli printer + 1 band), day close |
 | `docs/screenshots` | Customer, kitchen, waiter, cashier, admin ke screenshots, slip previews (`slip-*.png`), QR cards ka PDF |
@@ -155,6 +159,8 @@ khuli table ke saath day close.
 14. **Update se pehle backup** do soorton mein: database version purana ho (migration se pehle), ya app version badla ho (`app-version.txt`). Naye version ka database purana app nahi kholta (no downgrade).
 15. **Port yaad rakhna**: `PORT` na diya ho to server pichla port (`port.txt`) pehle try karta hai, phir 80, phir 8080. Isliye printed QR cards restart ke baad bhi chalte hain.
 16. `/ping` par `Access-Control-Allow-Origin: *`: Staff app ka connect page network par server dhoondta hai.
+17. **`host.status` event (Phase 4)**: Android server phone apni battery aur IP har staff screen ko bhejta hai. Battery 20% se kam ho (aur charger na laga ho), IP QR cards wale IP se alag ho, ya WiFi na ho to sab staff screens par laal banner aata hai. Staff screen connect ho to hello ke foran baad current status milta hai. `GET /system/info` mein `host`. PC server yeh event nahi bhejta. Test ke liye `POST /api/v1/__test__/host-status`.
+18. **Bluetooth printer chunna**: Android server app mein Admin → Printers → Bluetooth par is phone ke paired printers ki list aati hai (`QRMenuNative.bluetoothPrinters()`). Browser mein MAC address haath se likhna parta hai.
 
 ## Phase 2: Cashier aur printing kaise chalayein
 
@@ -339,5 +345,6 @@ packages/server-node   src/app.ts (server), routes/, repo/, migrations.ts, hub.t
 packages/web           src/pages/{customer,kitchen,waiter,cashier,admin,staff}, src/lib (api, live, i18n, auth)
 packages/desktop       src/main.ts (tray app), src/server-entry.ts, build/installer.nsh, scripts/stage.mjs
 packages/staff-app     www/index.html (connect page), android/ (Capacitor project, MainActivity.java)
+packages/android-host  server/ (Kotlin server), jvm/ (PC runner + tests), app/ (Android app), scripts/
 tests/api-contract     specs/*.test.ts
 ```

@@ -30,11 +30,6 @@ class Prefs(context: Context) {
         get() = sp.getBoolean("first_run_done", false)
         set(v) = sp.edit().putBoolean("first_run_done", v).apply()
 
-    /** debug builds only: the /api/v1/__test__ endpoints for the contract tests */
-    var testApi: Boolean
-        get() = sp.getBoolean("test_api", false)
-        set(v) = sp.edit().putBoolean("test_api", v).apply()
-
     /** the phone-setup checklist (rule 4), ticked by the owner */
     fun checkDone(key: String): Boolean = sp.getBoolean("check_$key", false)
     fun setCheckDone(key: String, done: Boolean) = sp.edit().putBoolean("check_$key", done).apply()

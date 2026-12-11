@@ -18,6 +18,7 @@
  * Usage (Owner PIN needed; the server should be a test install, it creates 40 tables):
  *   node scripts/load-test.mjs --url http://127.0.0.1:8080 --pin 1234
  *   node scripts/load-test.mjs --url ... --pin ... --hours 4 --rate 50 --phones 200 --speed 60
+ *   Version A (Android host): --phones 30 --per-table 2 (15 tables)
  * --speed 60 plays the 4 hours in 4 minutes (same number of orders, 60x faster).
  * Results: printed, and written as JSON to --out (default: load-test-result.json).
  */
@@ -36,7 +37,8 @@ const PIN = args.pin ?? '1234';
 const HOURS = Number(args.hours ?? 4);
 const RATE = Number(args.rate ?? 50); // orders per hour
 const PHONES = Number(args.phones ?? 200);
-const PER_TABLE = 5;
+// phones per table: 5 for Version B (200 phones, 40 tables); Version A gate: 30 phones on 15 tables = 2
+const PER_TABLE = Math.max(1, Number(args['per-table'] ?? 5));
 const TABLES = Math.ceil(PHONES / PER_TABLE);
 const SPEED = Number(args.speed ?? 1);
 const OUT = args.out ?? 'load-test-result.json';

@@ -1,7 +1,9 @@
 # IronicXsoft QR Menu: Version A host app for Android (spec Sections 8 and 14, Phase 4).
 #   1. jvm       the Kotlin server on a PC JVM: unit tests + every test in tests/api-contract
 #   2. apk       the signed debug APK (web UI and fonts in the assets, SQLite for every ABI)
-#   3. emulator  the APK on an Android 14 emulator: every test in tests/api-contract again
+#   3. emulator  the APK on an Android 14 emulator: every test in tests/api-contract again, then
+#                the Version A load test (30 phones, 15 tables, 50 orders/hour for 4 hours, run
+#                in 4 minutes; "Run workflow" can choose the real 4 hours)
 # Runs when the host app, the shared contract, the web UI or the tests change, or by hand:
 # Actions > "QR Menu - Android host app" > Run workflow.
 # Download: open the finished run > Artifacts > IronicXsoft-QRMenu-Server-APK (a zip with the .apk).
@@ -11,6 +13,11 @@ name: QR Menu - Android host app
 
 on:
   workflow_dispatch:
+    inputs:
+      load_speed:
+        description: 'Load test on the emulator (30 phones, 15 tables, 50 orders/hour, 4 hours): 60 = in 4 minutes, 1 = the real 4 hours, 0 = skip'
+        required: false
+        default: '60'
   push:
     paths:
       - 'qrmenu/packages/android-host/**'
@@ -142,7 +149,8 @@ jobs:
     name: Contract tests on an Android emulator
     needs: apk
     runs-on: ubuntu-latest
-    timeout-minutes: 50
+    # the real-time load test takes 4 hours
+    timeout-minutes: ${{ github.event.inputs.load_speed == '1' && 330 || 60 }}
     steps:
       - uses: actions/checkout@v4
 
@@ -173,6 +181,7 @@ jobs:
         uses: reactivecircus/android-emulator-runner@v2
         env:
           OUT_DIR: ${{ github.workspace }}/device-test
+          LOAD_SPEED: ${{ github.event.inputs.load_speed || '60' }}
         with:
           api-level: 34
           arch: x86_64
