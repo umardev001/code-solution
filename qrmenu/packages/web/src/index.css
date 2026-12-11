@@ -1,0 +1,100 @@
+@import 'tailwindcss';
+
+/* All fonts come from @fontsource packages and are bundled into dist/assets (no CDN). */
+@theme {
+  --font-sans: 'Poppins', ui-sans-serif, system-ui, sans-serif;
+  --font-urdu: 'Noto Nastaliq Urdu', 'Poppins', serif;
+  --color-brand-50: #fff7ed;
+  --color-brand-100: #ffedd5;
+  --color-brand-200: #fed7aa;
+  --color-brand-300: #fdba74;
+  --color-brand-500: #f97316;
+  --color-brand-600: #ea580c;
+  --color-brand-700: #c2410c;
+  --color-brand-800: #9a3412;
+  --color-brand-900: #7c2d12;
+}
+
+html,
+body {
+  height: 100%;
+}
+
+body {
+  @apply bg-stone-100 text-stone-900 antialiased;
+  font-family: var(--font-sans);
+  -webkit-tap-highlight-color: transparent;
+}
+
+/* Urdu: Nastaliq needs a lot more line height than Latin text */
+[dir='rtl'] body,
+.font-urdu {
+  font-family: var(--font-urdu);
+  line-height: 2.1;
+}
+[dir='rtl'] input,
+[dir='rtl'] textarea,
+[dir='rtl'] select,
+[dir='rtl'] button {
+  font-family: var(--font-urdu);
+}
+/* numbers, prices and codes stay in Poppins even inside Urdu text */
+.font-num {
+  font-family: var(--font-sans);
+  line-height: 1.4;
+  unicode-bidi: isolate;
+}
+
+button {
+  cursor: pointer;
+}
+button:disabled {
+  cursor: not-allowed;
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+.no-scrollbar {
+  scrollbar-width: none;
+}
+
+@keyframes pop-in {
+  from {
+    transform: translateY(12px);
+    opacity: 0;
+  }
+  to {
+    transform: none;
+    opacity: 1;
+  }
+}
+.animate-pop {
+  animation: pop-in 0.18s ease-out;
+}
+
+@keyframes flash-new {
+  0%,
+  100% {
+    box-shadow: 0 0 0 0 rgb(249 115 22 / 0);
+  }
+  50% {
+    box-shadow: 0 0 0 6px rgb(249 115 22 / 0.45);
+  }
+}
+.flash {
+  animation: flash-new 1s ease-in-out 3;
+}
+
+@media print {
+  .no-print {
+    display: none !important;
+  }
+  body {
+    background: white;
+  }
+  @page {
+    size: A4;
+    margin: 10mm;
+  }
+}

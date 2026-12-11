@@ -1,0 +1,29 @@
+{
+  "name": "ironicxsoft-qrmenu",
+  "version": "0.1.0",
+  "private": true,
+  "description": "IronicXsoft QR Menu - offline restaurant QR ordering (Version B: Desktop + Mobile)",
+  "type": "module",
+  "workspaces": [
+    "packages/shared",
+    "packages/server-node",
+    "packages/web",
+    "tests/api-contract"
+  ],
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "build:shared": "npm run build -w @qrmenu/shared",
+    "build": "npm run build -w @qrmenu/shared && npm run build -w @qrmenu/server-node && npm run build -w @qrmenu/web",
+    "typecheck": "npm run build:shared && npm run typecheck --workspaces --if-present",
+    "test:unit": "npm run build:shared && npm test -w @qrmenu/shared && npm test -w @qrmenu/server-node",
+    "test:contract": "npm run build:shared && npm test -w @qrmenu/api-contract",
+    "test": "npm run test:unit && npm run test:contract",
+    "dev:server": "npm run dev -w @qrmenu/server-node",
+    "dev:web": "npm run dev -w @qrmenu/web",
+    "start": "npm start -w @qrmenu/server-node",
+    "seed:demo": "npm run seed:demo -w @qrmenu/server-node",
+    "openapi": "npm run openapi -w @qrmenu/shared"
+  }
+}

@@ -1,0 +1,29 @@
+import { LIMITS } from '@qrmenu/shared';
+import type { Clock } from './clock.js';
+import type { ServerConfig } from './config.js';
+import type { DB } from './db.js';
+import type { Hub } from './hub.js';
+
+export interface RuntimeLimits {
+  orderIntervalMs: number;
+  callsPerHour: number;
+}
+
+export const defaultLimits = (): RuntimeLimits => ({
+  orderIntervalMs: LIMITS.orderIntervalMs,
+  callsPerHour: LIMITS.callsPerHourPerDevice,
+});
+
+/** Everything a request handler needs. */
+export interface Ctx {
+  db: DB;
+  clock: Clock;
+  config: ServerConfig;
+  secret: Buffer;
+  hub: Hub;
+  limits: RuntimeLimits;
+  startedAt: number;
+  /** actual listening port (set after listen) */
+  port: number;
+  uploadsDir: string;
+}
