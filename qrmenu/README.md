@@ -3,6 +3,9 @@
 Offline restaurant QR ordering system: customer table par lagi QR scan karta hai, restaurant ke
 WiFi par menu khulta hai, order seedha kitchen screen par jata hai. **Internet ki zaroorat nahi.**
 
+**Restaurant mein install aur rozana istemaal ka tareeqa (step by step):** [docs/INSTALL-GUIDE.md](docs/INSTALL-GUIDE.md)
+(print ke liye PDF: [docs/INSTALL-GUIDE.pdf](docs/INSTALL-GUIDE.pdf)).
+
 Is repo mein **Version B (Desktop + Mobile): Phase 0, 1, 2 aur 3**, **Version A (Mobile Only): Phase 4**
 dono versions ke **v1 features: Phase 5**, aur **Pilot ki tayyari: Phase 6** (spec Section 14) hain. Version A mein poora server ek Android phone ke andar chalta hai: [packages/android-host](packages/android-host/README.md).
 
@@ -505,5 +508,6 @@ packages/staff-app     www/index.html (connect page), android/ (Capacitor projec
 packages/android-host  server/ (Kotlin server), jvm/ (PC runner + tests), app/ (Android app), scripts/
 packages/license-tool  license-tool.mjs (keygen / issue / verify / device): sirf aap ke PC par chalayein
 tests/api-contract     specs/*.test.ts
+docs/INSTALL-GUIDE.md  install aur rozana istemaal ki guide (Roman Urdu), saath PDF
 docs/pilot             pilot plan, daily log, release checklist, latest.json (update feed)
 ```
