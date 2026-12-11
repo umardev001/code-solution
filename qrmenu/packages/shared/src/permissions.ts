@@ -83,7 +83,7 @@ export function homeRouteOf(role: Role): string {
     case 'waiter':
       return '/waiter';
     case 'cashier':
-      return '/waiter';
+      return '/cashier';
     default:
       return '/admin';
   }

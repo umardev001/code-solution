@@ -44,7 +44,16 @@ export function buildOpenApi(options: { includeTestOnly?: boolean } = {}): JsonO
       'x-roles': rolesFor(e.permission),
       parameters: params,
       responses: {
-        [String(e.status ?? 200)]: { description: 'OK', content: { 'application/json': { schema: toSchema(e.response, 'output') } } },
+        [String(e.status ?? 200)]: {
+          description: 'OK',
+          content:
+            e.responseKind === 'png'
+              ? { 'image/png': { schema: { type: 'string', format: 'binary' } } }
+              : {
+                  'application/json': { schema: toSchema(e.response, 'output') },
+                  ...(e.csv ? { 'text/csv': { schema: { type: 'string', description: 'with ?format=csv (UTF-8 with BOM, opens in Excel)' } } } : {}),
+                },
+        },
         default: { description: 'Error', content: { 'application/json': { schema: { $ref: '#/components/schemas/Error' } } } },
       },
     };

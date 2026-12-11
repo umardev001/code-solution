@@ -4,6 +4,7 @@ import { LIMITS, type Lang, type PublicOrderBody } from '@qrmenu/shared';
 import { signToken, type CustomerTokenPayload } from '../auth.js';
 import type { Ctx } from '../context.js';
 import { emitCall, emitOrder, emitSession, emitTable } from '../emit.js';
+import { queueKots } from '../print/jobs.js';
 import { ApiError } from '../errors.js';
 import { listCategories, listItems } from '../repo/menu.js';
 import { ensureBusinessDay, getDeviceRow, toCall, touchDevice, type CallRow } from '../repo/misc.js';
@@ -137,9 +138,11 @@ export const publicHandlers: HandlerMap = {
         clientOrderId: input.client_order_id ?? null,
         lines,
       });
+      if (status === 'new') queueKots(ctx, order.id);
       return { order, session };
     });
     const { order, session } = tx.immediate();
+    ctx.printer.kick();
 
     if (openedSession) emitSession(ctx, session.id);
     emitOrder(ctx, order.id, 'order.created');

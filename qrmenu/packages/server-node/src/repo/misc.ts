@@ -1,7 +1,9 @@
 /** Calls, devices, audit log, business days and users. */
 import { LIMITS, ulid, type Call, type Device, type Role, type User } from '@qrmenu/shared';
+import { verifyPin } from '../auth.js';
 import type { Ctx } from '../context.js';
 import { bool, type DB } from '../db.js';
+import { ApiError } from '../errors.js';
 
 // ---------------- audit log ----------------
 export function audit(ctx: Ctx, userId: string | null, action: string, entity: string, entityId: string | null, details: unknown = {}): void {
@@ -24,7 +26,8 @@ export function currentBusinessDay(db: DB): BusinessDayRow | undefined {
 
 /**
  * The open business day, opening one automatically if needed. Orders after midnight stay
- * in the same day until "Day close" (Phase 2 adds explicit /days/open and /days/close).
+ * in the same day until "Day close". A day opened by an order has no opened_by: "Day open"
+ * later fills in who opened it and the opening cash.
  */
 export function ensureBusinessDay(ctx: Ctx, userId: string | null): BusinessDayRow {
   const day = currentBusinessDay(ctx.db);
@@ -141,4 +144,27 @@ export const ROLE_ORDER: Record<Role, number> = { owner: 0, manager: 1, cashier:
 
 export function activeOwnerCount(db: DB): number {
   return (db.prepare(`SELECT COUNT(*) n FROM users WHERE role = 'owner' AND active = 1 AND deleted_at IS NULL`).get() as { n: number }).n;
+}
+
+/**
+ * Check a staff PIN with the lock rule (spec Section 11: 5 wrong PINs lock the user for
+ * 5 minutes). Used by login and by Owner approval of a big discount.
+ */
+export function checkPinOrLock(ctx: Ctx, user: UserRow, pin: string): void {
+  const now = ctx.clock.now();
+  if (user.locked_until && user.locked_until > now) {
+    throw new ApiError('USER_LOCKED', 'Too many wrong PINs. Try again in 5 minutes.', { locked_until: user.locked_until });
+  }
+  if (!verifyPin(pin, user.pin_hash)) {
+    const attempts = user.failed_attempts + 1;
+    if (attempts >= LIMITS.pinMaxAttempts) {
+      const until = now + LIMITS.pinLockMs;
+      ctx.db.prepare('UPDATE users SET failed_attempts = 0, locked_until = ? WHERE id = ?').run(until, user.id);
+      audit(ctx, null, 'auth.locked', 'user', user.id, { attempts });
+      throw new ApiError('USER_LOCKED', 'Too many wrong PINs. Try again in 5 minutes.', { locked_until: until });
+    }
+    ctx.db.prepare('UPDATE users SET failed_attempts = ?, locked_until = NULL WHERE id = ?').run(attempts, user.id);
+    throw new ApiError('INVALID_PIN', 'Wrong PIN', { attempts_left: LIMITS.pinMaxAttempts - attempts });
+  }
+  if (user.failed_attempts > 0 || user.locked_until) ctx.db.prepare('UPDATE users SET failed_attempts = 0, locked_until = NULL WHERE id = ?').run(user.id);
 }

@@ -280,6 +280,49 @@ CREATE TABLE devices (
 );
 `,
   },
+  {
+    version: 2,
+    name: 'Phase 2: bills, payments, printers, print queue, business days',
+    sql: /* sql */ `
+ALTER TABLE settings ADD COLUMN slip_lang TEXT NOT NULL DEFAULT 'both' CHECK (slip_lang IN ('en', 'ur', 'both'));
+
+ALTER TABLE printers ADD COLUMN open_drawer INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE printers ADD COLUMN created_at INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE printers ADD COLUMN deleted_at INTEGER;
+ALTER TABLE printers ADD COLUMN last_ok_at INTEGER;
+ALTER TABLE printers ADD COLUMN last_fail_at INTEGER;
+ALTER TABLE printers ADD COLUMN last_error TEXT;
+
+ALTER TABLE print_jobs ADD COLUMN title TEXT NOT NULL DEFAULT '';
+ALTER TABLE print_jobs ADD COLUMN next_attempt_at INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE print_jobs ADD COLUMN ref_type TEXT;
+ALTER TABLE print_jobs ADD COLUMN ref_id TEXT;
+ALTER TABLE print_jobs ADD COLUMN created_by TEXT;
+ALTER TABLE print_jobs ADD COLUMN printed_at INTEGER;
+CREATE INDEX print_jobs_queue ON print_jobs (status, printer_id, created_at);
+CREATE INDEX print_jobs_created ON print_jobs (created_at);
+
+ALTER TABLE bills ADD COLUMN business_day_id TEXT REFERENCES business_days (id);
+ALTER TABLE bills ADD COLUMN table_id TEXT;
+ALTER TABLE bills ADD COLUMN order_type TEXT NOT NULL DEFAULT 'dine_in';
+ALTER TABLE bills ADD COLUMN lines_json TEXT NOT NULL DEFAULT '[]';
+ALTER TABLE bills ADD COLUMN order_ids_json TEXT NOT NULL DEFAULT '[]';
+ALTER TABLE bills ADD COLUMN tax_included INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE bills ADD COLUMN gross_total INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE bills ADD COLUMN rates_json TEXT NOT NULL DEFAULT '{}';
+ALTER TABLE bills ADD COLUMN discount_reason TEXT;
+ALTER TABLE bills ADD COLUMN discount_by TEXT;
+ALTER TABLE bills ADD COLUMN void_reason TEXT;
+ALTER TABLE bills ADD COLUMN voided_by TEXT;
+ALTER TABLE bills ADD COLUMN updated_at INTEGER NOT NULL DEFAULT 0;
+CREATE INDEX bills_session ON bills (session_id);
+CREATE INDEX bills_day ON bills (business_day_id, status);
+
+ALTER TABLE payments ADD COLUMN tendered INTEGER;
+
+ALTER TABLE business_days ADD COLUMN note TEXT NOT NULL DEFAULT '';
+`,
+  },
 ];
 
 export const LATEST_SCHEMA_VERSION = MIGRATIONS[MIGRATIONS.length - 1].version;

@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { PublicOrderResponseSchema, PublicOrdersResponseSchema, SessionJoinResponseSchema, TablesResponseSchema } from '@qrmenu/shared';
-import { advanceClock, expectError, expectOk, expectSchema, Fixture, get, line, newDeviceId, patch, post, put, reset } from '../lib/api';
+import { advanceClock, expectError, expectOk, expectSchema, Fixture, get, line, newDeviceId, patch, post, put, reset, settle } from '../lib/api';
 
 let fx: Fixture;
 beforeEach(async () => {
@@ -200,7 +200,7 @@ describe('POST /public/orders', () => {
     const waiter = await fx.token('waiter');
     expectOk(await patch(`/orders/${o.body.order.id}/status`, { status: 'ready' }, { token: kitchen }));
     expectOk(await patch(`/orders/${o.body.order.id}/status`, { status: 'served' }, { token: waiter }));
-    expectOk(await post(`/sessions/${o.body.session_id}/close`, undefined, { token: cashier }));
+    await settle(o.body.session_id, cashier); // paid bill closes the session (Phase 2)
     expectError(await post('/public/orders', { items: [line(fx.item('Gulab').id)] }, { token: o.body.session_token, deviceId: a.deviceId }), 'SESSION_CLOSED');
     expectError(await get('/public/orders', { token: o.body.session_token }), 'SESSION_CLOSED');
     expectError(await post('/public/calls', { type: 'waiter' }, { token: early.token, deviceId: early.deviceId }), 'SESSION_CLOSED');

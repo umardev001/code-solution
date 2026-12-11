@@ -68,7 +68,7 @@ export const adminHandlers: HandlerMap = {
   adminCategoryCreate: (a) => {
     const { ctx, body } = a;
     const now = ctx.clock.now();
-    if (body.printer_id && !ctx.db.prepare('SELECT 1 FROM printers WHERE id = ?').get(body.printer_id)) throw notFound('Printer');
+    if (body.printer_id && !ctx.db.prepare('SELECT 1 FROM printers WHERE id = ? AND deleted_at IS NULL').get(body.printer_id)) throw notFound('Printer');
     const id = ulid(now);
     const sort = body.sort ?? ((ctx.db.prepare('SELECT COALESCE(MAX(sort), 0) + 10 AS s FROM categories').get() as { s: number }).s);
     ctx.db
@@ -82,7 +82,7 @@ export const adminHandlers: HandlerMap = {
   adminCategoryUpdate: (a) => {
     const { ctx, params, body } = a;
     if (!getCategoryRow(ctx.db, params.id)) throw notFound('Category');
-    if (body.printer_id && !ctx.db.prepare('SELECT 1 FROM printers WHERE id = ?').get(body.printer_id)) throw notFound('Printer');
+    if (body.printer_id && !ctx.db.prepare('SELECT 1 FROM printers WHERE id = ? AND deleted_at IS NULL').get(body.printer_id)) throw notFound('Printer');
     patchRow(ctx, 'categories', params.id, body);
     menuChanged(ctx);
     emitMenu(ctx, 'menu');

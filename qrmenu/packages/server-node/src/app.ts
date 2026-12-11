@@ -22,7 +22,10 @@ import { ApiError } from './errors.js';
 import { Hub, type HubClient } from './hub.js';
 import { getUserRow, touchDevice } from './repo/misc.js';
 import { getSessionRow, getTableRow, sessionClosedSince, type SessionRow } from './repo/tables.js';
+import { PrintQueue } from './print/queue.js';
 import { adminHandlers } from './routes/admin.js';
+import { billingHandlers } from './routes/billing.js';
+import { printingHandlers } from './routes/printing.js';
 import { publicHandlers } from './routes/public.js';
 import { runCallExpiry, staffHandlers } from './routes/staff.js';
 import { testHandlers } from './routes/test.js';
@@ -33,7 +36,7 @@ export { loadConfig, type ServerConfig } from './config.js';
 export { seedDemo, wipeData, DEFAULT_OWNER_PIN } from './seed.js';
 export type { Ctx } from './context.js';
 
-const HANDLERS: HandlerMap = { ...publicHandlers, ...staffHandlers, ...adminHandlers, ...testHandlers };
+const HANDLERS: HandlerMap = { ...publicHandlers, ...staffHandlers, ...billingHandlers, ...printingHandlers, ...adminHandlers, ...testHandlers };
 
 export interface QrMenuServer {
   app: FastifyInstance;
@@ -127,7 +130,9 @@ export async function createServer(overrides: Partial<ServerConfig> & { inMemory
     startedAt: Date.now(),
     port: typeof config.port === 'number' ? config.port : 80,
     uploadsDir,
+    printer: undefined as unknown as PrintQueue,
   };
+  ctx.printer = new PrintQueue(ctx);
   if (ensureOwner(ctx) && config.logger) {
     console.warn('[qrmenu] First start: created user "Owner" with PIN 1234. Change it in Admin > Staff.');
   }
@@ -249,6 +254,7 @@ export async function createServer(overrides: Partial<ServerConfig> & { inMemory
     }, 30_000),
   ];
   for (const t of timers) t.unref();
+  ctx.printer.start();
 
   let closed = false;
   return {
@@ -270,6 +276,7 @@ export async function createServer(overrides: Partial<ServerConfig> & { inMemory
       if (closed) return;
       closed = true;
       for (const t of timers) clearInterval(t);
+      await ctx.printer.stop();
       ctx.hub.closeAll();
       wss.close();
       await app.close();

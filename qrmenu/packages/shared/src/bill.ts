@@ -14,6 +14,7 @@
  * tax on the service charge is added on top (that part is not inside any price).
  */
 import { BP_100_PERCENT, assertInt, mulDivRound, percentOf, roundToStep } from './money.js';
+import { can, type Role } from './permissions.js';
 
 export type DiscountType = 'percent' | 'amount';
 export type OrderType = 'dine_in' | 'takeaway' | 'delivery';
@@ -155,4 +156,14 @@ export function calculateBill(input: BillInput): BillBreakdown {
     rounding: total - gross,
     total,
   };
+}
+
+/**
+ * Highest discount (basis points of the subtotal) a role may give without approval
+ * (spec Section 4: Cashier and Manager up to their limit, Owner unlimited = null).
+ */
+export function discountLimitBp(role: Role, limits: { cashier_bp: number; manager_bp: number }): number | null {
+  if (can(role, 'discount.unlimited')) return null;
+  if (!can(role, 'discount.give')) return 0;
+  return role === 'manager' ? limits.manager_bp : limits.cashier_bp;
 }

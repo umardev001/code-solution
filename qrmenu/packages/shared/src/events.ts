@@ -11,7 +11,7 @@
  * On reconnect (every 2-5 s), staff screens call `GET /orders?since=<last at>` to catch up.
  */
 import type { Role } from './permissions.js';
-import type { Call, Order, PublicOrder, Session, Table } from './schemas.js';
+import type { Bill, Call, Order, Printer, PublicOrder, Session, Table } from './schemas.js';
 
 export const EVENT_TYPES = [
   'order.created',
@@ -60,9 +60,10 @@ export interface EventDataMap {
   'call.updated': Call;
   'table.updated': Table;
   'session.updated': Session;
-  'bill.updated': unknown;
+  'bill.updated': Bill;
   'menu.updated': MenuUpdatedData;
-  'printer.status': unknown;
+  /** printer went offline / came back / queue changed (cashier alert) */
+  'printer.status': Printer;
 }
 
 export interface ServerEvent<T extends EventType = EventType> {

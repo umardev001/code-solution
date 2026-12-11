@@ -1,11 +1,12 @@
 /** Staff endpoints: PIN login, tables, orders (kitchen / waiter), calls, devices, out-of-stock. */
 import { canCancel, canTransition, can, LIMITS, permissionsOf, type StaffOrderBody } from '@qrmenu/shared';
-import { signToken, verifyPin, type StaffTokenPayload } from '../auth.js';
+import { signToken, type StaffTokenPayload } from '../auth.js';
 import { emitCall, emitMenu, emitOrder, emitSession, emitTable } from '../emit.js';
 import { ApiError, notFound } from '../errors.js';
 import { getItem, getItemRow, listItems } from '../repo/menu.js';
 import {
   audit,
+  checkPinOrLock,
   currentBusinessDay,
   ensureBusinessDay,
   expireCalls,
@@ -32,6 +33,10 @@ import {
 import { bumpMenuVersion } from '../repo/settings.js';
 import { closeSessionRow, getSessionRow, getTable, getTableRow, listTables, openSession, toSession, type SessionRow } from '../repo/tables.js';
 import type { Ctx } from '../context.js';
+import { queueKots } from '../print/jobs.js';
+import { activeBillForSession, billableOrderRows } from '../repo/bills.js';
+import { assertBillChangeable, refreshOpenBill } from './billing.js';
+import { emitBill } from '../emit.js';
 import { requireStaff, type HandlerMap } from './types.js';
 
 function loadOrderOr404(ctx: Ctx, id: string): OrderRow {
@@ -54,6 +59,7 @@ export function runCallExpiry(ctx: Ctx): void {
 /** If a session ended up with nothing billable (all rejected/cancelled), free the table. */
 function closeEmptySession(ctx: Ctx, sessionId: string | null, userId: string): SessionRow | null {
   if (!sessionId) return null;
+  if (activeBillForSession(ctx.db, sessionId)) return null;
   const s = getSessionRow(ctx.db, sessionId);
   if (!s || s.status === 'closed') return null;
   if (sessionHasBillableOrActive(ctx.db, sessionId)) return null;
@@ -72,21 +78,7 @@ export const staffHandlers: HandlerMap = {
     const now = ctx.clock.now();
     const user = getUserRow(ctx.db, body.user_id);
     if (!user || !user.active) throw notFound('User');
-    if (user.locked_until && user.locked_until > now) {
-      throw new ApiError('USER_LOCKED', 'Too many wrong PINs. Try again in 5 minutes.', { locked_until: user.locked_until });
-    }
-    if (!verifyPin(body.pin, user.pin_hash)) {
-      const attempts = user.failed_attempts + 1;
-      if (attempts >= LIMITS.pinMaxAttempts) {
-        const until = now + LIMITS.pinLockMs;
-        ctx.db.prepare('UPDATE users SET failed_attempts = 0, locked_until = ? WHERE id = ?').run(until, user.id);
-        audit(ctx, null, 'auth.locked', 'user', user.id, { attempts });
-        throw new ApiError('USER_LOCKED', 'Too many wrong PINs. Try again in 5 minutes.', { locked_until: until });
-      }
-      ctx.db.prepare('UPDATE users SET failed_attempts = ?, locked_until = NULL WHERE id = ?').run(attempts, user.id);
-      throw new ApiError('INVALID_PIN', 'Wrong PIN', { attempts_left: LIMITS.pinMaxAttempts - attempts });
-    }
-    ctx.db.prepare('UPDATE users SET failed_attempts = 0, locked_until = NULL WHERE id = ?').run(user.id);
+    checkPinOrLock(ctx, user, body.pin);
     const payload: StaffTokenPayload = { typ: 'staff', uid: user.id, role: user.role, tv: user.token_version, iat: now, exp: now + LIMITS.staffTokenTtlMs };
     return {
       token: signToken(ctx.secret, payload),
@@ -115,6 +107,10 @@ export const staffHandlers: HandlerMap = {
     if (s.status === 'closed') throw new ApiError('SESSION_CLOSED', 'Session is already closed');
     const active = sessionActiveOrderCount(ctx.db, s.id);
     if (active > 0) throw new ApiError('ACTIVE_ORDERS', `${active} order(s) are still in progress`, { active_orders: active });
+    if (billableOrderRows(ctx.db, s.id).length > 0) {
+      const bill = activeBillForSession(ctx.db, s.id);
+      if (!bill || bill.status !== 'paid') throw new ApiError('BILL_UNPAID', bill ? `Bill #${bill.bill_no} is not paid yet` : 'Make the bill and take payment first');
+    }
     const closed = ctx.db.transaction(() => {
       const row = closeSessionRow(ctx, s, staff.id);
       audit(ctx, staff.id, 'session.close', 'session', s.id, { table_id: s.table_id });
@@ -201,8 +197,8 @@ export const staffHandlers: HandlerMap = {
           }
           if (session.status !== 'open') throw new ApiError('SESSION_CLOSED', 'Bill already printed for this table');
         }
-        const day = ensureBusinessDay(ctx, staff.id);
-        return insertOrder(ctx, {
+        const day = ensureBusinessDay(ctx, null);
+        const row = insertOrder(ctx, {
           sessionId: session?.id ?? null,
           tableId: table?.id ?? null,
           businessDayId: day.id,
@@ -216,8 +212,11 @@ export const staffHandlers: HandlerMap = {
           clientOrderId: body.client_order_id ?? null,
           lines,
         });
+        queueKots(ctx, row.id);
+        return row;
       })
       .immediate();
+    ctx.printer.kick();
     if (openedSession) emitSession(ctx, openedSession);
     emitOrder(ctx, order.id, 'order.created');
     emitTable(ctx, order.table_id);
@@ -229,7 +228,11 @@ export const staffHandlers: HandlerMap = {
     const o = loadOrderOr404(ctx, params.id);
     if (o.status !== 'pending_approval') throw new ApiError('INVALID_STATUS_TRANSITION', `Order is ${o.status}, not waiting for approval`);
     const now = ctx.clock.now();
-    ctx.db.prepare(`UPDATE orders SET status = 'new', accepted_at = ?, updated_at = ? WHERE id = ?`).run(now, now, o.id);
+    ctx.db.transaction(() => {
+      ctx.db.prepare(`UPDATE orders SET status = 'new', accepted_at = ?, updated_at = ? WHERE id = ?`).run(now, now, o.id);
+      queueKots(ctx, o.id);
+    })();
+    ctx.printer.kick();
     emitOrder(ctx, o.id, 'order.updated');
     emitTable(ctx, o.table_id);
     return { order: getOrder(ctx.db, o.id)! };
@@ -278,12 +281,16 @@ export const staffHandlers: HandlerMap = {
       throw new ApiError('INVALID_STATUS_TRANSITION', `A ${o.status} order cannot be cancelled`);
     }
     if (!canCancel(staff.role, o.status)) throw new ApiError('FORBIDDEN', 'Only a Manager or Owner can cancel an order after cooking started');
+    assertBillChangeable(ctx, o.session_id);
     const now = ctx.clock.now();
+    let billId: string | null = null;
     const closed = ctx.db.transaction(() => {
       ctx.db.prepare(`UPDATE orders SET status = 'cancelled', cancel_reason = ?, cancelled_by = ?, updated_at = ? WHERE id = ?`).run(body.reason, staff.id, now, o.id);
       audit(ctx, staff.id, 'order.cancel', 'order', o.id, { reason: body.reason, from_status: o.status, day_no: o.day_no });
+      if (o.session_id) billId = refreshOpenBill(ctx, o.session_id, staff.id);
       return closeEmptySession(ctx, o.session_id, staff.id);
     })();
+    if (billId) emitBill(ctx, billId);
     emitOrder(ctx, o.id, 'order.cancelled');
     if (closed) emitSession(ctx, closed.id);
     emitTable(ctx, o.table_id);

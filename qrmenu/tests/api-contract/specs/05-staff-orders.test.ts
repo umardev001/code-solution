@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { CallResponseSchema, CallsResponseSchema, DevicesResponseSchema, ItemResponseSchema, ItemsResponseSchema, OrderResponseSchema, OrdersResponseSchema, PublicCallResponseSchema, SessionCloseResponseSchema, TablesResponseSchema } from '@qrmenu/shared';
-import { advanceClock, expectError, expectOk, expectSchema, Fixture, get, line, newDeviceId, patch, post, reset } from '../lib/api';
+import { advanceClock, expectError, expectOk, expectSchema, Fixture, get, line, newDeviceId, patch, post, reset, settle } from '../lib/api';
 
 let fx: Fixture;
 beforeEach(async () => {
@@ -152,19 +152,20 @@ describe('POST /orders (manual order, customer without phone)', () => {
 });
 
 describe('POST /sessions/:id/close', () => {
-  it('cannot free a table while an order is still in progress; can after it is served', async () => {
+  it('cannot free a table while an order is in progress or the bill is unpaid; a paid bill frees it', async () => {
     const cashier = await fx.token('cashier');
     const { order, session_id } = await qrOrder('5');
     expectError(await post(`/sessions/${session_id}/close`, undefined, { token: cashier }), 'ACTIVE_ORDERS');
     expectError(await post(`/sessions/${session_id}/close`, undefined, { token: await fx.token('waiter') }), 'FORBIDDEN');
     await patch(`/orders/${order.id}/status`, { status: 'ready' }, { token: await fx.token('kitchen') });
     await patch(`/orders/${order.id}/status`, { status: 'served' }, { token: await fx.token('waiter') });
-    const res = await post(`/sessions/${session_id}/close`, undefined, { token: cashier });
-    expectOk(res);
-    const body = expectSchema(SessionCloseResponseSchema, res.body);
-    expect(body.session.status).toBe('closed');
-    expect(body.session.closed_at).toBeGreaterThan(0);
-    expect(body.table).toMatchObject({ status: 'free', current_session_id: null });
+    // Phase 2 rule: served but not paid
+    expectError(await post(`/sessions/${session_id}/close`, undefined, { token: cashier }), 'BILL_UNPAID');
+    const paid = await settle(session_id, cashier);
+    expect(paid.session).toMatchObject({ status: 'closed' });
+    expect(paid.session.closed_at).toBeGreaterThan(0);
+    const t = (await get('/tables', { token: cashier })).body.tables.find((x: { label: string }) => x.label === '5');
+    expect(t).toMatchObject({ status: 'free', current_session_id: null });
     expectError(await post(`/sessions/${session_id}/close`, undefined, { token: cashier }), 'SESSION_CLOSED');
     expectError(await post('/sessions/nope/close', undefined, { token: cashier }), 'NOT_FOUND');
   });

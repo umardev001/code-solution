@@ -3,6 +3,8 @@ import type { Ctx } from './context.js';
 import { getOrder, toPublicOrder } from './repo/orders.js';
 import { getTable, getSessionRow, toSession } from './repo/tables.js';
 import { getCallRow, toCall, type CallRow } from './repo/misc.js';
+import { getPrinterRow, toPrinter } from './repo/printers.js';
+import { getBill } from './repo/bills.js';
 
 export function emitOrder(ctx: Ctx, orderId: string, type: 'order.created' | 'order.updated' | 'order.cancelled'): void {
   const order = getOrder(ctx.db, orderId);
@@ -31,4 +33,14 @@ export function emitCall(ctx: Ctx, call: CallRow | string, type: 'call.created' 
 export function emitMenu(ctx: Ctx, reason: 'availability' | 'menu' | 'settings', extra: { item_id?: string; available?: boolean } = {}): void {
   const v = (ctx.db.prepare('SELECT menu_version FROM settings WHERE id = 1').get() as { menu_version: number }).menu_version;
   ctx.hub.emit('menu.updated', { reason, version: String(v), ...extra });
+}
+
+export function emitPrinter(ctx: Ctx, printerId: string): void {
+  const row = getPrinterRow(ctx.db, printerId);
+  if (row) ctx.hub.emit('printer.status', toPrinter(ctx.db, row));
+}
+
+export function emitBill(ctx: Ctx, billId: string): void {
+  const bill = getBill(ctx.db, billId);
+  if (bill) ctx.hub.emit('bill.updated', bill);
 }

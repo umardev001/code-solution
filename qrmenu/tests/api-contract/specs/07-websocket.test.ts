@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { OrderSchema, PublicOrderSchema } from '@qrmenu/shared';
-import { expectOk, expectSchema, Fixture, line, newDeviceId, openWs, patch, post, type WsClient } from '../lib/api';
+import { expectOk, expectSchema, Fixture, line, newDeviceId, openWs, patch, post, settle, type WsClient } from '../lib/api';
 import { reset } from '../lib/api';
 
 let fx: Fixture;
@@ -117,8 +117,8 @@ describe('WebSocket /ws', () => {
     await cust.waitFor((m) => m.type === 'hello');
     await patch(`/orders/${o.body.order.id}/status`, { status: 'ready' }, { token: await fx.token('kitchen') });
     await patch(`/orders/${o.body.order.id}/status`, { status: 'served' }, { token: await fx.token('waiter') });
-    expectOk(await post(`/sessions/${o.body.session_id}/close`, undefined, { token: await fx.token('cashier') }));
-    const ev = await cust.waitFor((m) => m.type === 'session.updated', 1000);
+    await settle(o.body.session_id, await fx.token('cashier')); // paying the bill closes the session
+    const ev = await cust.waitFor((m) => m.type === 'session.updated' && m.data.status === 'closed', 1000);
     expect(ev.data).toMatchObject({ id: o.body.session_id, status: 'closed' });
     // and a closed session token cannot open a socket any more
     const again = await ws({ session_token: o.body.session_token });

@@ -33,6 +33,10 @@ export interface Endpoint {
   /** request body is a raw image (image/jpeg, image/png, image/webp), max 1 MB */
   bodyKind?: 'json' | 'image';
   response: z.ZodType;
+  /** png = binary image instead of JSON (slip preview) */
+  responseKind?: 'json' | 'png';
+  /** also answers text/csv with ?format=csv */
+  csv?: boolean;
   /** success HTTP status */
   status?: number;
   /** spec phase the endpoint belongs to */
@@ -75,7 +79,33 @@ export const ENDPOINTS = [
   { id: 'orderReject', method: 'POST', path: '/orders/:id/reject', auth: 'staff', permission: 'orders.approve', who: 'Waiter+', summary: 'Reject a pending order with a reason', body: S.ReasonBodySchema, response: S.OrderResponseSchema, phase: 1 },
   { id: 'orderStatus', method: 'PATCH', path: '/orders/:id/status', auth: 'staff', permission: ['orders.kitchen_status', 'orders.serve'], who: 'Kitchen, Waiter', summary: 'preparing / ready (kitchen) or served (waiter)', body: S.OrderStatusBodySchema, response: S.OrderResponseSchema, phase: 1 },
   { id: 'orderCancel', method: 'POST', path: '/orders/:id/cancel', auth: 'staff', permission: 'orders.cancel', who: 'Cashier+', summary: 'Cancel with reason. Cashier only until "new"; after that Manager/Owner. Audit logged.', body: S.ReasonBodySchema, response: S.OrderResponseSchema, phase: 1 },
-  { id: 'sessionClose', method: 'POST', path: '/sessions/:id/close', auth: 'staff', permission: 'sessions.close', who: 'Cashier+', summary: 'Free the table (Phase 1: only when no order is still active; Phase 2 adds the paid-bill rule)', response: S.SessionCloseResponseSchema, phase: 1 },
+  { id: 'sessionClose', method: 'POST', path: '/sessions/:id/close', auth: 'staff', permission: 'sessions.close', who: 'Cashier+', summary: 'Free the table: only when no order is still active and the bill is paid. (A payment closes the session by itself when all food is served.)', response: S.SessionCloseResponseSchema, phase: 1 },
+
+  // ---- bills and payments (Phase 2) ----
+  { id: 'billPreview', method: 'GET', path: '/sessions/:id/bill', auth: 'staff', permission: 'bill.manage', who: 'Cashier+', summary: 'Bill preview: merged lines of all orders, subtotal, discount (?discount_type=&discount_value=), service charge, tax, rounding, total', query: S.BillPreviewQuerySchema, response: S.BillPreviewResponseSchema, phase: 2 },
+  { id: 'billCreate', method: 'POST', path: '/sessions/:id/bill', auth: 'staff', permission: 'bill.manage', who: 'Cashier+', summary: 'Make the bill (or revise the unpaid bill) with discount; table becomes "bill printed". Discount above the role limit needs approval {user_id, pin} of an Owner (or Manager within the manager limit). Audit logged.', body: S.BillCreateBodySchema, response: S.BillResponseSchema, phase: 2 },
+  { id: 'billsList', method: 'GET', path: '/bills', auth: 'staff', permission: 'bill.manage', who: 'Cashier+', summary: 'Bills of the current business day (?day=all|<id>, ?status=)', query: S.BillsQuerySchema, response: S.BillsResponseSchema, phase: 2 },
+  { id: 'billGet', method: 'GET', path: '/bills/:id', auth: 'staff', permission: 'bill.manage', who: 'Cashier+', summary: 'One bill with payments', response: S.BillResponseSchema, phase: 2 },
+  { id: 'paymentCreate', method: 'POST', path: '/bills/:id/payments', auth: 'staff', permission: 'bill.manage', who: 'Cashier+', summary: '{method, amount, reference, tendered}. Split payment = several calls. When the bill is fully paid and no order is still in the kitchen, the session closes and the table is free.', body: S.PaymentBodySchema, response: S.PaymentResponseSchema, status: 201, phase: 2 },
+  { id: 'billPrint', method: 'POST', path: '/bills/:id/print', auth: 'staff', permission: 'bill.manage', who: 'Cashier+', summary: 'Print / reprint the bill (reprints say COPY and are audit logged)', body: S.BillPrintBodySchema, response: S.BillResponseSchema, phase: 2 },
+  { id: 'billVoid', method: 'POST', path: '/bills/:id/void', auth: 'staff', permission: 'orders.cancel_any', who: 'Manager+', summary: 'Void an unpaid bill with a reason (number is kept, table can order again). Audit logged.', body: S.BillVoidBodySchema, response: S.BillResponseSchema, phase: 2 },
+
+  // ---- business day (Phase 2) ----
+  { id: 'dayCurrent', method: 'GET', path: '/days/current', auth: 'staff', permission: 'bill.manage', who: 'Cashier+', summary: 'Open business day with live totals (null if none)', response: S.DayCurrentResponseSchema, phase: 2 },
+  { id: 'daysList', method: 'GET', path: '/days', auth: 'staff', permission: 'reports.all_days', who: 'Manager+', summary: 'Past business days with their Z-report totals', query: S.DaysQuerySchema, response: S.DaysResponseSchema, phase: 2 },
+  { id: 'dayOpen', method: 'POST', path: '/days/open', auth: 'staff', permission: 'bill.manage', who: 'Cashier+', summary: 'Day open with opening cash. (An order without an open day opens one by itself; this then only sets the opening cash.)', body: S.DayOpenBodySchema, response: S.DayResponseSchema, status: 201, phase: 2 },
+  { id: 'dayClose', method: 'POST', path: '/days/close', auth: 'staff', permission: 'bill.manage', who: 'Cashier+', summary: 'Day close (Z-report): blocked while tables have unpaid orders; freezes totals and prints the day report', body: S.DayCloseBodySchema, response: S.DayCloseResponseSchema, phase: 2 },
+
+  // ---- reports (Phase 2: basic) ----
+  { id: 'reportSummary', method: 'GET', path: '/reports/summary', auth: 'staff', permission: 'reports.view', who: 'Manager+ (Cashier: today only)', summary: 'Sales summary ?day=|?from=&to=&format=csv', query: S.ReportQuerySchema, response: S.SummaryReportSchema, csv: true, phase: 2 },
+  { id: 'reportItems', method: 'GET', path: '/reports/items', auth: 'staff', permission: 'reports.view', who: 'Manager+ (Cashier: today only)', summary: 'Item and category sales ?day=|?from=&to=&format=csv', query: S.ReportQuerySchema, response: S.ItemsReportSchema, csv: true, phase: 2 },
+
+  // ---- print queue (Phase 2) ----
+  { id: 'printJobsList', method: 'GET', path: '/print-jobs', auth: 'staff', permission: 'bill.manage', who: 'Cashier+', summary: 'Print queue (newest first) and printer status', query: S.PrintJobsQuerySchema, response: S.PrintJobsResponseSchema, phase: 2 },
+  { id: 'printJobReprint', method: 'POST', path: '/print-jobs/:id/reprint', auth: 'staff', permission: 'bill.manage', who: 'Cashier+', summary: 'Print the same slip again (new job). Audit logged.', response: S.PrintJobResponseSchema, status: 201, phase: 2 },
+  { id: 'printJobCancel', method: 'POST', path: '/print-jobs/:id/cancel', auth: 'staff', permission: 'bill.manage', who: 'Cashier+', summary: 'Remove a waiting job from the queue', response: S.PrintJobResponseSchema, phase: 2 },
+  { id: 'printJobPreview', method: 'GET', path: '/print-jobs/:id/preview', auth: 'staff', permission: 'bill.manage', who: 'Cashier+', summary: 'The slip exactly as it is sent to the printer, as a black/white PNG', response: z.unknown(), responseKind: 'png', phase: 2 },
+  { id: 'printerRetry', method: 'POST', path: '/printers/:id/retry', auth: 'staff', permission: 'bill.manage', who: 'Cashier+', summary: 'Try the waiting jobs of this printer now', response: S.PrinterRetryResponseSchema, phase: 2 },
 
   // ---- calls ----
   { id: 'callsList', method: 'GET', path: '/calls', auth: 'staff', permission: 'calls.handle', who: 'Staff', summary: 'Call alerts (open by default). Calls expire after 10 minutes.', query: S.CallsQuerySchema, response: S.CallsResponseSchema, phase: 1 },
@@ -125,6 +155,11 @@ export const ENDPOINTS = [
   { id: 'adminSettingsGet', method: 'GET', path: '/admin/settings', auth: 'staff', permission: 'settings.manage', who: 'Owner', summary: 'Settings', response: S.SettingsResponseSchema, phase: 1 },
   { id: 'adminSettingsUpdate', method: 'PUT', path: '/admin/settings', auth: 'staff', permission: 'settings.manage', who: 'Owner', summary: 'Update settings (partial)', body: S.SettingsUpdateSchema, response: S.SettingsResponseSchema, phase: 1 },
   { id: 'adminLogo', method: 'POST', path: '/admin/settings/logo', auth: 'staff', permission: 'settings.manage', who: 'Owner', summary: 'Restaurant logo upload (raw image body, max 1 MB)', bodyKind: 'image', response: S.ImageResponseSchema, phase: 1 },
+  { id: 'adminPrintersList', method: 'GET', path: '/admin/printers', auth: 'staff', permission: 'settings.manage', who: 'Owner', summary: 'Printers with status', response: S.PrintersResponseSchema, phase: 2 },
+  { id: 'adminPrinterCreate', method: 'POST', path: '/admin/printers', auth: 'staff', permission: 'settings.manage', who: 'Owner', summary: 'Add printer (LAN 9100 / USB Windows printer / Bluetooth on Android host)', body: S.PrinterCreateSchema, response: S.PrinterResponseSchema, status: 201, phase: 2 },
+  { id: 'adminPrinterUpdate', method: 'PATCH', path: '/admin/printers/:id', auth: 'staff', permission: 'settings.manage', who: 'Owner', summary: 'Update printer', body: S.PrinterUpdateSchema, response: S.PrinterResponseSchema, phase: 2 },
+  { id: 'adminPrinterDelete', method: 'DELETE', path: '/admin/printers/:id', auth: 'staff', permission: 'settings.manage', who: 'Owner', summary: 'Delete printer (its categories go back to the kitchen printer, waiting jobs fail)', response: S.OkResponseSchema, phase: 2 },
+  { id: 'adminPrinterTest', method: 'POST', path: '/admin/printers/:id/test', auth: 'staff', permission: 'settings.manage', who: 'Owner', summary: 'Test print with an Urdu and an English line; waits for the first try (max ~6 s)', response: S.PrintJobResponseSchema, phase: 2 },
   { id: 'systemInfo', method: 'GET', path: '/system/info', auth: 'staff', permission: 'system.info', who: 'Owner', summary: 'IP addresses, version, license, connected devices', response: S.SystemInfoResponseSchema, phase: 1 },
 
   // ---- test only ----

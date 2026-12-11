@@ -32,6 +32,8 @@ export const RoundingSchema = z.union([z.literal(0), z.literal(100), z.literal(5
 export const WifiTypeSchema = z.enum(['WPA', 'WEP', 'nopass']);
 export const ItemTagSchema = z.enum(ITEM_TAGS);
 export const PinSchema = z.string().regex(/^\d{4,6}$/, 'PIN must be 4-6 digits');
+/** language of printed slips (KOT and bill) */
+export const SlipLangSchema = z.enum(['en', 'ur', 'both']);
 
 const name = z.string().trim().min(1).max(80);
 const nameOptional = z.string().trim().max(80);
@@ -57,6 +59,10 @@ export const ERROR_CODES = [
   'DEVICE_BLOCKED',
   'PAYLOAD_TOO_LARGE',
   'UNSUPPORTED_MEDIA_TYPE',
+  'BILL_UNPAID',
+  'BILL_PAID',
+  'DISCOUNT_LIMIT',
+  'OPEN_TABLES',
   'INTERNAL',
 ] as const;
 export const ErrorCodeSchema = z.enum(ERROR_CODES);
@@ -91,6 +97,10 @@ export const ERROR_HTTP_STATUS: Record<ErrorCode, number> = {
   DEVICE_BLOCKED: 403,
   PAYLOAD_TOO_LARGE: 413,
   UNSUPPORTED_MEDIA_TYPE: 415,
+  BILL_UNPAID: 409,
+  BILL_PAID: 409,
+  DISCOUNT_LIMIT: 403,
+  OPEN_TABLES: 409,
   INTERNAL: 500,
 };
 
@@ -118,6 +128,7 @@ export const SettingsSchema = z.object({
   discount_limits: z.object({ cashier_bp: BasisPoints, manager_bp: BasisPoints }),
   server_url: z.string(),
   bill_footer: z.string(),
+  slip_lang: SlipLangSchema,
   updated_at: EpochMs,
 });
 export type Settings = z.infer<typeof SettingsSchema>;
@@ -145,6 +156,7 @@ export const SettingsUpdateSchema = z
     discount_limits: z.object({ cashier_bp: BasisPoints, manager_bp: BasisPoints }),
     server_url: z.union([z.literal(''), z.string().trim().regex(/^https?:\/\/[^\s/]+(:\d+)?\/?$/, 'like http://192.168.1.10')]),
     bill_footer: text(200),
+    slip_lang: SlipLangSchema,
   })
   .partial()
   .strict();
@@ -600,9 +612,441 @@ export const TestResetBodySchema = z
       .object({
         order_interval_ms: z.number().int().min(0).optional(),
         calls_per_hour: z.number().int().min(0).optional(),
+        /** first retry delay of a failed print job (default 3000 ms) */
+        print_retry_ms: z.number().int().min(10).optional(),
       })
       .strict()
       .optional(),
   })
   .strict();
 export const TestClockBodySchema = z.object({ advance_ms: z.number().int().min(0) }).strict();
+
+// =====================================================================
+// Phase 2: printers, print jobs, bills, payments, business days, reports
+// =====================================================================
+
+// ---------- printing ----------
+export const PrinterConnectionSchema = z.enum(['lan', 'usb', 'bluetooth']);
+/**
+ * kitchen = KOT printer (categories without a printer also go to the first one),
+ * bar = KOT printer that only gets the categories pointed at it,
+ * bill = bills / day report, all = one printer for everything (small restaurant).
+ */
+export const PrinterUseSchema = z.enum(['kitchen', 'bar', 'bill', 'all']);
+export const PaperWidthSchema = z.union([z.literal(58), z.literal(80)]);
+export const PrinterStatusSchema = z.enum(['online', 'offline', 'unknown']);
+export const PrintJobKindSchema = z.enum(['kot', 'bill', 'test', 'report', 'drawer']);
+/** queued = waiting (may already have failed attempts; retried until the printer is back) */
+export const PrintJobStatusSchema = z.enum(['queued', 'printing', 'done', 'failed', 'cancelled']);
+export const SlipAlignSchema = z.enum(['left', 'center', 'right']);
+export const SlipSizeSchema = z.enum(['sm', 'md', 'lg', 'xl']);
+
+/** A printed slip as layout blocks. Stored in print_jobs.payload; any server renders it to a bitmap. */
+export const SlipBlockSchema = z.discriminatedUnion('t', [
+  z.object({
+    t: z.literal('text'),
+    text: z.string().max(2000),
+    size: SlipSizeSchema.optional(),
+    bold: z.boolean().optional(),
+    align: SlipAlignSchema.optional(),
+    /** white text on a black box (KOT notes, ADD-ON heading) */
+    invert: z.boolean().optional(),
+  }),
+  z.object({
+    t: z.literal('row'),
+    cols: z.array(z.object({ text: z.string().max(500), w: z.number().min(0).max(1), align: SlipAlignSchema.optional() })).min(1).max(5),
+    size: SlipSizeSchema.optional(),
+    bold: z.boolean().optional(),
+  }),
+  z.object({ t: z.literal('line'), style: z.enum(['solid', 'dashed', 'double']).optional() }),
+  z.object({ t: z.literal('space'), h: z.number().int().min(1).max(200) }),
+  z.object({ t: z.literal('logo') }),
+]);
+export type SlipBlock = z.infer<typeof SlipBlockSchema>;
+
+export const SlipDocSchema = z.object({
+  v: z.literal(1),
+  kind: PrintJobKindSchema,
+  paper: PaperWidthSchema,
+  title: z.string(),
+  blocks: z.array(SlipBlockSchema).max(1000),
+  cut: z.boolean(),
+  /** open the cash drawer (ESC p) after printing */
+  drawer: z.boolean(),
+});
+export type SlipDoc = z.infer<typeof SlipDocSchema>;
+
+export const PrinterSchema = z.object({
+  id: Id,
+  name: z.string(),
+  connection: PrinterConnectionSchema,
+  address: z.string(),
+  paper_width: PaperWidthSchema,
+  use_for: PrinterUseSchema,
+  active: z.boolean(),
+  open_drawer: z.boolean(),
+  status: PrinterStatusSchema,
+  last_error: z.string().nullable(),
+  last_ok_at: EpochMs.nullable(),
+  last_fail_at: EpochMs.nullable(),
+  /** jobs waiting for this printer */
+  queued: z.number().int().min(0),
+  category_ids: z.array(Id),
+});
+export type Printer = z.infer<typeof PrinterSchema>;
+
+const printerAddress = z.string().trim().max(120);
+export const PrinterCreateSchema = z
+  .object({
+    name,
+    connection: PrinterConnectionSchema,
+    /** lan: 192.168.1.50 or 192.168.1.50:9100 · usb: Windows printer name (or /dev/usb/lp0) · bluetooth: AA:BB:CC:DD:EE:FF */
+    address: printerAddress,
+    paper_width: PaperWidthSchema.optional(),
+    use_for: PrinterUseSchema.optional(),
+    active: z.boolean().optional(),
+    open_drawer: z.boolean().optional(),
+  })
+  .strict()
+  .superRefine((v, ctx) => {
+    const msg = printerAddressProblem(v.connection, v.address);
+    if (msg) ctx.addIssue({ code: 'custom', path: ['address'], message: msg });
+  });
+export const PrinterUpdateSchema = z
+  .object({
+    name,
+    connection: PrinterConnectionSchema,
+    address: printerAddress,
+    paper_width: PaperWidthSchema,
+    use_for: PrinterUseSchema,
+    active: z.boolean(),
+    open_drawer: z.boolean(),
+  })
+  .partial()
+  .strict();
+
+/** Checks a printer address for its connection type; returns a message or null. */
+export function printerAddressProblem(connection: z.infer<typeof PrinterConnectionSchema>, address: string): string | null {
+  const a = address.trim();
+  if (connection === 'lan') {
+    const m = /^([A-Za-z0-9.-]+)(?::(\d{1,5}))?$/.exec(a);
+    if (!m) return 'LAN printer address like 192.168.1.50 or 192.168.1.50:9100';
+    if (m[2] && (Number(m[2]) < 1 || Number(m[2]) > 65535)) return 'Port must be 1-65535';
+    return null;
+  }
+  if (connection === 'bluetooth') {
+    return /^([0-9A-Fa-f]{2}:){5}[0-9A-Fa-f]{2}$/.test(a) ? null : 'Bluetooth address like 00:11:22:AA:BB:CC';
+  }
+  return a.length > 0 ? null : 'Printer name as shown in Windows (or a device path like /dev/usb/lp0)';
+}
+
+export const PrintJobSchema = z.object({
+  id: Id,
+  printer_id: Id.nullable(),
+  printer_name: z.string().nullable(),
+  kind: PrintJobKindSchema,
+  title: z.string(),
+  status: PrintJobStatusSchema,
+  attempts: z.number().int().min(0),
+  last_error: z.string().nullable(),
+  ref_type: z.enum(['order', 'bill', 'day', 'printer']).nullable(),
+  ref_id: Id.nullable(),
+  created_by: Id.nullable(),
+  created_at: EpochMs,
+  updated_at: EpochMs,
+  printed_at: EpochMs.nullable(),
+  slip: SlipDocSchema,
+});
+export type PrintJob = z.infer<typeof PrintJobSchema>;
+
+export const PrintersResponseSchema = z.object({ printers: z.array(PrinterSchema) });
+export const PrinterResponseSchema = z.object({ printer: PrinterSchema });
+export const PrintJobsQuerySchema = z.object({
+  status: z.string().regex(/^[a-z]+(,[a-z]+)*$/).optional(),
+  printer_id: Id.optional(),
+  kind: PrintJobKindSchema.optional(),
+  limit: z.coerce.number().int().min(1).max(500).optional(),
+});
+export const PrintJobsResponseSchema = z.object({ jobs: z.array(PrintJobSchema), printers: z.array(PrinterSchema) });
+export const PrintJobResponseSchema = z.object({ job: PrintJobSchema });
+export const PrinterRetryResponseSchema = z.object({ printer: PrinterSchema, retried: z.number().int().min(0) });
+
+// ---------- bills and payments ----------
+export const PaymentMethodSchema = z.enum(['cash', 'card', 'jazzcash', 'easypaisa', 'bank']);
+export type PaymentMethod = z.infer<typeof PaymentMethodSchema>;
+export const PAYMENT_METHODS = PaymentMethodSchema.options;
+/** open = printed, waiting for payment · paid · void (cancelled by a Manager, number is kept) */
+export const BillStatusSchema = z.enum(['open', 'paid', 'void']);
+export const DiscountTypeSchema = z.enum(['percent', 'amount']);
+
+export const DiscountInputSchema = z
+  .object({
+    type: DiscountTypeSchema,
+    /** percent: basis points (1000 = 10%) · amount: paisa */
+    value: z.number().int().min(0).max(100_000_000_00),
+  })
+  .strict()
+  .refine((d) => d.type !== 'percent' || d.value <= 10000, { message: 'Percent discount is at most 100%', path: ['value'] });
+export type DiscountInput = z.infer<typeof DiscountInputSchema>;
+
+export const BillLineSchema = z.object({
+  item_id: Id,
+  name_en: z.string(),
+  name_ur: z.string(),
+  variant_en: z.string().nullable(),
+  variant_ur: z.string().nullable(),
+  addons: z.array(z.object({ name_en: z.string(), name_ur: z.string(), qty: z.number().int().min(1) })),
+  qty: z.number().int().min(1),
+  unit_price: Paisa,
+  amount: Paisa,
+});
+export type BillLine = z.infer<typeof BillLineSchema>;
+
+export const BillBreakdownSchema = z.object({
+  subtotal: Paisa,
+  discount_type: DiscountTypeSchema.nullable(),
+  discount_value: z.number().int().min(0),
+  discount_amount: Paisa,
+  net_subtotal: Paisa,
+  service_charge: Paisa,
+  tax: Paisa,
+  tax_included: Paisa,
+  tax_added: Paisa,
+  gross_total: Paisa,
+  rounding: SignedPaisa,
+  total: Paisa,
+});
+export type BillBreakdownDto = z.infer<typeof BillBreakdownSchema>;
+
+export const BillRatesSchema = z.object({
+  tax_rate_bp: BasisPoints,
+  tax_inclusive: z.boolean(),
+  tax_on_service_charge: z.boolean(),
+  service_charge_bp: BasisPoints,
+  rounding: RoundingSchema,
+});
+
+export const PaymentSchema = z.object({
+  id: Id,
+  bill_id: Id,
+  method: PaymentMethodSchema,
+  amount: Paisa,
+  /** cash handed over by the customer (diya hua) */
+  tendered: Paisa.nullable(),
+  /** change given back (wapas) */
+  change: Paisa,
+  reference: z.string(),
+  received_by: Id.nullable(),
+  received_by_name: z.string().nullable(),
+  created_at: EpochMs,
+});
+export type Payment = z.infer<typeof PaymentSchema>;
+
+export const BillSchema = BillBreakdownSchema.extend({
+  id: Id,
+  bill_no: z.number().int().min(1),
+  session_id: Id.nullable(),
+  table_id: Id.nullable(),
+  table_label: z.string().nullable(),
+  business_day_id: Id,
+  order_type: OrderTypeSchema,
+  order_ids: z.array(Id),
+  order_nos: z.array(z.number().int()),
+  status: BillStatusSchema,
+  lines: z.array(BillLineSchema),
+  rates: BillRatesSchema,
+  discount_reason: z.string().nullable(),
+  discount_by: Id.nullable(),
+  waiter_name: z.string().nullable(),
+  created_by: Id.nullable(),
+  created_by_name: z.string().nullable(),
+  created_at: EpochMs,
+  updated_at: EpochMs,
+  printed_count: z.number().int().min(0),
+  paid_at: EpochMs.nullable(),
+  void_reason: z.string().nullable(),
+  payments: z.array(PaymentSchema),
+  paid: Paisa,
+  balance: Paisa,
+});
+export type Bill = z.infer<typeof BillSchema>;
+
+export const BillPreviewQuerySchema = z.object({
+  discount_type: DiscountTypeSchema.optional(),
+  discount_value: z.coerce.number().int().min(0).optional(),
+});
+
+export const BillPreviewResponseSchema = z.object({
+  session: SessionSchema,
+  table: z.object({ id: Id, label: z.string() }).nullable(),
+  orders: z.array(OrderSchema),
+  lines: z.array(BillLineSchema),
+  breakdown: BillBreakdownSchema,
+  rates: BillRatesSchema,
+  /** the bill already made for this session (open or paid), if any */
+  bill: BillSchema.nullable(),
+  /** orders still waiting for approval (must be approved or rejected before billing) */
+  pending_orders: z.number().int(),
+  /** orders still in the kitchen */
+  active_orders: z.number().int(),
+  /** highest discount (basis points of subtotal) this user may give alone; null = no limit */
+  discount_limit_bp: BasisPoints.nullable(),
+});
+export type BillPreview = z.infer<typeof BillPreviewResponseSchema>;
+
+export const ApprovalSchema = z.object({ user_id: Id, pin: PinSchema }).strict();
+export const BillCreateBodySchema = z
+  .object({
+    discount: DiscountInputSchema.nullable().optional(),
+    discount_reason: text(200).optional(),
+    /** Owner (or Manager within the manager limit) approves a discount above the cashier's limit */
+    approval: ApprovalSchema.optional(),
+    /** queue the bill on the bill printer (default true) */
+    print: z.boolean().optional(),
+  })
+  .strict();
+export type BillCreateBody = z.infer<typeof BillCreateBodySchema>;
+
+export const BillResponseSchema = z.object({
+  bill: BillSchema,
+  session: SessionSchema.nullable(),
+  print_job: PrintJobSchema.nullable(),
+});
+
+export const PaymentBodySchema = z
+  .object({
+    method: PaymentMethodSchema,
+    amount: Paisa.refine((v) => v > 0, 'Amount must be more than 0'),
+    tendered: Paisa.optional(),
+    reference: text(60).optional(),
+  })
+  .strict();
+export type PaymentBody = z.infer<typeof PaymentBodySchema>;
+
+export const PaymentResponseSchema = z.object({
+  bill: BillSchema,
+  payment: PaymentSchema,
+  session: SessionSchema.nullable(),
+  /** true when this payment completed the bill. The session closes too, unless orders are still in the kitchen. */
+  completed: z.boolean(),
+});
+
+export const BillPrintBodySchema = z.object({}).strict();
+export const BillVoidBodySchema = ReasonBodySchema;
+export const BillsQuerySchema = z.object({
+  day: z.string().max(64).optional(),
+  status: BillStatusSchema.optional(),
+  limit: z.coerce.number().int().min(1).max(500).optional(),
+});
+export const BillsResponseSchema = z.object({ bills: z.array(BillSchema) });
+
+// ---------- business days ----------
+export const PaymentTotalsSchema = z.object({ cash: Paisa, card: Paisa, jazzcash: Paisa, easypaisa: Paisa, bank: Paisa });
+
+export const SalesTotalsSchema = z.object({
+  orders: z.number().int(),
+  cancelled_orders: z.number().int(),
+  cancelled_amount: Paisa,
+  bills: z.number().int(),
+  void_bills: z.number().int(),
+  subtotal: Paisa,
+  discount: Paisa,
+  service_charge: Paisa,
+  tax: Paisa,
+  rounding: SignedPaisa,
+  total: Paisa,
+  payments: PaymentTotalsSchema,
+  payments_total: Paisa,
+  average_bill: Paisa,
+  unpaid_bills: z.number().int(),
+  unpaid_amount: Paisa,
+  first_bill_no: z.number().int().nullable(),
+  last_bill_no: z.number().int().nullable(),
+});
+export type SalesTotals = z.infer<typeof SalesTotalsSchema>;
+
+export const DayTotalsSchema = SalesTotalsSchema.extend({
+  opening_cash: Paisa,
+  /** opening cash + cash payments - change is already excluded (payments store the applied amount) */
+  cash_expected: Paisa,
+  closing_cash: Paisa.nullable(),
+  /** closing - expected (negative = short) */
+  cash_difference: SignedPaisa.nullable(),
+  open_sessions: z.number().int(),
+});
+export type DayTotals = z.infer<typeof DayTotalsSchema>;
+
+export const BusinessDaySchema = z.object({
+  id: Id,
+  opened_at: EpochMs,
+  opened_by: Id.nullable(),
+  opened_by_name: z.string().nullable(),
+  closed_at: EpochMs.nullable(),
+  closed_by: Id.nullable(),
+  closed_by_name: z.string().nullable(),
+  opening_cash: Paisa,
+  closing_cash: Paisa.nullable(),
+  note: z.string(),
+  /** live totals for the open day, frozen totals once closed */
+  totals: DayTotalsSchema,
+});
+export type BusinessDay = z.infer<typeof BusinessDaySchema>;
+
+export const DayOpenBodySchema = z.object({ opening_cash: Paisa.optional() }).strict();
+export const DayCloseBodySchema = z
+  .object({
+    /** cash counted in the drawer */
+    closing_cash: Paisa,
+    note: text(300).optional(),
+    /** print the day report on the bill printer (default true) */
+    print: z.boolean().optional(),
+  })
+  .strict();
+export const DayResponseSchema = z.object({ day: BusinessDaySchema });
+export const DayCurrentResponseSchema = z.object({ day: BusinessDaySchema.nullable() });
+export const DayCloseResponseSchema = z.object({ day: BusinessDaySchema, print_job: PrintJobSchema.nullable() });
+export const DaysQuerySchema = z.object({ limit: z.coerce.number().int().min(1).max(366).optional() });
+export const DaysResponseSchema = z.object({ days: z.array(BusinessDaySchema) });
+
+// ---------- reports ----------
+const isoDate = z
+  .string()
+  .regex(/^\d{4}-\d{2}-\d{2}$/, 'date like 2026-01-31')
+  .refine((s) => {
+    const [y, m, d] = s.split('-').map(Number);
+    const t = new Date(Date.UTC(y, m - 1, d));
+    return t.getUTCFullYear() === y && t.getUTCMonth() === m - 1 && t.getUTCDate() === d;
+  }, 'not a real date');
+export const ReportQuerySchema = z.object({
+  /** "current" (default when no dates) or a business_day_id */
+  day: z.string().max(64).optional(),
+  /** business days opened on or after this local date */
+  from: isoDate.optional(),
+  /** business days opened on or before this local date */
+  to: isoDate.optional(),
+  format: z.enum(['json', 'csv']).optional(),
+});
+export const ReportRangeSchema = z.object({
+  day_ids: z.array(Id),
+  from: z.string().nullable(),
+  to: z.string().nullable(),
+  /** server time zone used for dates and hours */
+  utc_offset_minutes: z.number().int(),
+});
+export const SummaryReportSchema = z.object({
+  range: ReportRangeSchema,
+  totals: SalesTotalsSchema,
+  by_type: z.array(z.object({ type: OrderTypeSchema, bills: z.number().int(), total: Paisa })),
+  days: z.array(z.object({ id: Id, opened_at: EpochMs, closed_at: EpochMs.nullable(), bills: z.number().int(), total: Paisa })),
+});
+export type SummaryReport = z.infer<typeof SummaryReportSchema>;
+export const ItemsReportSchema = z.object({
+  range: ReportRangeSchema,
+  items: z.array(
+    z.object({ item_id: Id, name_en: z.string(), name_ur: z.string(), category: z.string(), qty: z.number().int(), amount: Paisa }),
+  ),
+  categories: z.array(z.object({ category: z.string(), qty: z.number().int(), amount: Paisa })),
+  /** sum of item amounts = sum of bill subtotals (before discount) */
+  total_amount: Paisa,
+});
+export type ItemsReport = z.infer<typeof ItemsReportSchema>;

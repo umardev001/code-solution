@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, describe, expect, it } from 'vitest';
@@ -8,7 +8,11 @@ import { Clock } from './clock.js';
 import { migrate, openDatabase, schemaVersion } from './db.js';
 import { ApiError } from './errors.js';
 import { Hub } from './hub.js';
-import { LATEST_SCHEMA_VERSION } from './migrations.js';
+import { LATEST_SCHEMA_VERSION, MIGRATIONS } from './migrations.js';
+import { buildKotSlip, buildTestSlip, type SlipDoc } from '@qrmenu/shared';
+import { encodeJob, paperStatus, parseJob, rasterCommands } from './print/escpos.js';
+import { renderSlip } from './print/render.js';
+import { parseLanAddress, PrintError, sendToPrinter } from './print/transport.js';
 import { createServer } from './app.js';
 import { seedDemo, wipeData } from './seed.js';
 
@@ -122,7 +126,7 @@ describe('server data survives a hard stop (power-cut style)', () => {
     const fx = seedDemo(s.ctx);
     const port = await s.listen();
     const base = `http://127.0.0.1:${port}/api/v1`;
-    const joined = await (await fetch(`${base}/public/session/join`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ table: '1', qr_token: fx.tables[0].qr_token }) })).json();
+    const joined = (await (await fetch(`${base}/public/session/join`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ table: '1', qr_token: fx.tables[0].qr_token }) })).json()) as { session_token: string };
     const res = await fetch(`${base}/public/orders`, {
       method: 'POST',
       headers: { 'content-type': 'application/json', authorization: `Bearer ${joined.session_token}` },
@@ -165,12 +169,145 @@ describe('web UI serving (offline, from the built packages/web/dist)', () => {
       }
       const api404 = await fetch(`${base}/api/v1/nope`);
       expect(api404.status).toBe(404);
-      expect((await api404.json()).error.code).toBe('NOT_FOUND');
+      expect(((await api404.json()) as { error: { code: string } }).error.code).toBe('NOT_FOUND');
       // no directory listing / path escape
       for (const evil of ['/assets/..%2f..%2fetc%2fpasswd', '/..%2f..%2f..%2fetc%2fpasswd', '/assets/%2e%2e/%2e%2e/etc/passwd']) {
         const body = await (await fetch(base + evil)).text();
         expect(body).not.toContain('root:');
       }
+    } finally {
+      await s.close();
+    }
+  });
+});
+
+describe('migration v1 -> v2 (Phase 2 update over a Phase 1 install)', () => {
+  it('keeps every row and adds the billing and printing columns with safe defaults', () => {
+    const dir = tmp();
+    const file = join(dir, 'qrmenu.db');
+    const v1 = new Database(file);
+    v1.exec(MIGRATIONS[0].sql);
+    v1.pragma('user_version = 1');
+    v1.prepare(`UPDATE settings SET restaurant_name = 'Phase 1 Cafe', tax_rate_bp = 1600`).run();
+    v1.prepare(`INSERT INTO printers (id, name, connection, address, paper_width, use_for) VALUES ('p1', 'Kitchen', 'lan', '192.168.1.50', 80, 'kitchen')`).run();
+    v1.prepare(`INSERT INTO categories (id, name_en, name_ur, sort, active, created_at, updated_at) VALUES ('c1', 'BBQ', '', 1, 1, 1, 1)`).run();
+    v1.close();
+
+    const db = openDatabase(dir);
+    expect(schemaVersion(db)).toBe(LATEST_SCHEMA_VERSION);
+    expect(db.prepare('SELECT restaurant_name, tax_rate_bp, slip_lang FROM settings').get()).toEqual({ restaurant_name: 'Phase 1 Cafe', tax_rate_bp: 1600, slip_lang: 'both' });
+    expect(db.prepare('SELECT name, address, open_drawer, deleted_at, last_error FROM printers').get()).toEqual({ name: 'Kitchen', address: '192.168.1.50', open_drawer: 0, deleted_at: null, last_error: null });
+    expect((db.prepare('SELECT COUNT(*) n FROM categories').get() as { n: number }).n).toBe(1);
+    const billCols = (db.prepare(`PRAGMA table_info(bills)`).all() as { name: string }[]).map((c) => c.name);
+    for (const c of ['business_day_id', 'lines_json', 'rates_json', 'order_ids_json', 'void_reason', 'discount_by']) expect(billCols).toContain(c);
+    const jobCols = (db.prepare(`PRAGMA table_info(print_jobs)`).all() as { name: string }[]).map((c) => c.name);
+    for (const c of ['next_attempt_at', 'ref_type', 'ref_id', 'printed_at', 'title']) expect(jobCols).toContain(c);
+    db.close();
+  });
+});
+
+describe('slip raster (Section 12: image printing, 58 mm = 384 dots, 80 mm = 576 dots)', () => {
+  const test = (paper: 58 | 80): SlipDoc => buildTestSlip({ paper, printer_name: 'Kitchen', connection: 'lan', address: '192.168.1.50', restaurant_name: 'Lahori Grill', at: 0, utc_offset_minutes: 300 });
+
+  it('renders English and Urdu to a 1-bit bitmap at the paper width', async () => {
+    for (const paper of [58, 80] as const) {
+      const bmp = await renderSlip(test(paper));
+      expect(bmp.width).toBe(paper === 58 ? 384 : 576);
+      expect(bmp.height).toBeGreaterThan(200);
+      expect(bmp.data.length).toBe(bmp.width * bmp.height);
+      const black = bmp.data.reduce((s, v) => s + v, 0);
+      expect(black).toBeGreaterThan(1000);
+      expect(black).toBeLessThan(bmp.data.length / 2);
+    }
+  });
+
+  it('Urdu-only text is drawn (Nastaliq font is bundled, no system font needed)', async () => {
+    const kot = buildKotSlip({
+      paper: 80,
+      lang: 'ur',
+      order: { day_no: 1, table_label: '1', type: 'dine_in', source: 'qr', created_by_name: null, created_at: 0, note: '', is_addon: false },
+      items: [{ id: 'x', item_id: 'i', name_en: 'Kheer', name_ur: 'کھیر', variant: null, addons: [], unit_price: 1, qty: 1, note: 'کم میٹھا', line_total: 1, cancelled: false, cancel_reason: null }],
+      printer_name: 'K',
+      utc_offset_minutes: 0,
+    });
+    const onlyUrdu: SlipDoc = { ...kot, blocks: kot.blocks.filter((b) => b.t === 'text' && /[؀-ۿ]/.test(b.text) && !/[A-Za-z]/.test(b.text)) };
+    expect(onlyUrdu.blocks.length).toBeGreaterThan(0);
+    const bmp = await renderSlip(onlyUrdu);
+    expect(bmp.data.reduce((s, v) => s + v, 0)).toBeGreaterThan(200);
+  });
+
+  it('ESC/POS: init, GS v 0 bands of width/8 bytes, feed + cut, drawer pulse', async () => {
+    const bmp = await renderSlip(test(58));
+    const raster = rasterCommands(bmp);
+    const bands = Math.ceil(bmp.height / 240);
+    expect(raster.length).toBe(bands * 8 + (384 / 8) * bmp.height);
+    const job = encodeJob(bmp, { cut: true, drawer: true });
+    expect([...job.subarray(0, 2)]).toEqual([0x1b, 0x40]);
+    expect(parseJob(job)).toEqual({ width: 384, height: bmp.height, cut: true, drawer: true });
+    expect(parseJob(encodeJob(bmp, { cut: false, drawer: false }))).toMatchObject({ cut: false, drawer: false });
+  });
+
+  it('reads the paper sensor reply', () => {
+    expect(paperStatus(0x12)).toBe('ok');
+    expect(paperStatus(0x1e)).toBe('near_end');
+    expect(paperStatus(0x72)).toBe('out');
+  });
+});
+
+describe('printer transports', () => {
+  it('USB device path gets the raw bytes; Bluetooth on the PC fails for good (not retried)', async () => {
+    const dev = join(tmp(), 'lp0');
+    writeFileSync(dev, '');
+    const data = Buffer.from([0x1b, 0x40, 0x41, 0x42]);
+    await sendToPrinter({ connection: 'usb', address: dev }, data);
+    await sendToPrinter({ connection: 'usb', address: dev }, data);
+    expect(readFileSync(dev).equals(Buffer.concat([data, data]))).toBe(true);
+    const bt = await sendToPrinter({ connection: 'bluetooth', address: '00:11:22:AA:BB:CC' }, data).catch((e) => e);
+    expect(bt).toBeInstanceOf(PrintError);
+    expect((bt as PrintError).permanent).toBe(true);
+  });
+
+  it('LAN address defaults to port 9100; a refused connection is a temporary error', async () => {
+    expect(parseLanAddress('192.168.1.50')).toEqual({ host: '192.168.1.50', port: 9100 });
+    expect(parseLanAddress('printer.local:9101')).toEqual({ host: 'printer.local', port: 9101 });
+    expect(() => parseLanAddress('bad address')).toThrow(PrintError);
+    const err = await sendToPrinter({ connection: 'lan', address: '127.0.0.1:1' }, Buffer.from([0]), { connectTimeoutMs: 1000 }).catch((e) => e);
+    expect(err).toBeInstanceOf(PrintError);
+    expect((err as PrintError).permanent).toBe(false);
+  });
+});
+
+describe('audit log (Section 15: cancel needs a reason and an audit entry)', () => {
+  it('order cancel, discount, bill void and payment are written with who, what and why', async () => {
+    const s = await createServer({ inMemory: true, port: 0, testApi: false, logger: false, webDir: null });
+    try {
+      wipeData(s.ctx);
+      const fx = seedDemo(s.ctx);
+      const login = async (role: string) => {
+        const u = fx.users.find((x) => x.role === role)!;
+        const r = await s.app.inject({ method: 'POST', url: '/api/v1/auth/login', payload: { user_id: u.id, pin: u.pin } });
+        return { authorization: `Bearer ${r.json().token}`, id: u.id };
+      };
+      const cashier = await login('cashier');
+      const manager = await login('manager');
+      const order = (await s.app.inject({ method: 'POST', url: '/api/v1/orders', headers: cashier, payload: { table_id: fx.tables[0].id, items: [{ item_id: fx.items[0].id, qty: 2 }] } })).json().order;
+      const second = (await s.app.inject({ method: 'POST', url: '/api/v1/orders', headers: cashier, payload: { table_id: fx.tables[0].id, items: [{ item_id: fx.items[1].id, qty: 1 }] } })).json().order;
+      const noReason = await s.app.inject({ method: 'POST', url: `/api/v1/orders/${second.id}/cancel`, headers: cashier, payload: {} });
+      expect(noReason.statusCode).toBe(400);
+      expect((await s.app.inject({ method: 'POST', url: `/api/v1/orders/${second.id}/cancel`, headers: cashier, payload: { reason: 'customer left' } })).statusCode).toBe(200);
+      const b1 = (await s.app.inject({ method: 'POST', url: `/api/v1/sessions/${order.session_id}/bill`, headers: cashier, payload: { print: false } })).json().bill;
+      expect((await s.app.inject({ method: 'POST', url: `/api/v1/bills/${b1.id}/void`, headers: manager, payload: { reason: 'wrong table' } })).statusCode).toBe(200);
+      const b2 = (await s.app.inject({ method: 'POST', url: `/api/v1/sessions/${order.session_id}/bill`, headers: cashier, payload: { print: false, discount: { type: 'percent', value: 1000 }, discount_reason: 'regular' } })).json().bill;
+      expect((await s.app.inject({ method: 'POST', url: `/api/v1/bills/${b2.id}/payments`, headers: cashier, payload: { method: 'cash', amount: b2.total } })).statusCode).toBe(201);
+
+      const rows = s.db.prepare('SELECT user_id, action, entity_id, details_json FROM audit_log ORDER BY at, rowid').all() as { user_id: string; action: string; entity_id: string; details_json: string }[];
+      const find = (action: string) => rows.filter((r) => r.action === action).map((r) => ({ user_id: r.user_id, entity_id: r.entity_id, ...JSON.parse(r.details_json) }));
+      expect(find('order.cancel')).toEqual([expect.objectContaining({ user_id: cashier.id, entity_id: second.id, reason: 'customer left' })]);
+      expect(find('bill.void')).toEqual([expect.objectContaining({ user_id: manager.id, entity_id: b1.id, reason: 'wrong table' })]);
+      expect(find('bill.discount')).toEqual([expect.objectContaining({ user_id: cashier.id, entity_id: b2.id })]);
+      expect(find('bill.discount')[0]).toMatchObject({ reason: 'regular' });
+      expect(find('payment.add')).toEqual([expect.objectContaining({ method: 'cash', amount: b2.total })]);
+      expect(find('bill.paid')).toHaveLength(1);
     } finally {
       await s.close();
     }

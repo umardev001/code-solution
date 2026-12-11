@@ -37,7 +37,6 @@ export interface ApiOptions {
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 export async function api<T = any>(method: string, path: string, opts: ApiOptions = {}): Promise<Res<T>> {
-  recordHit(method, path);
   const headers: Record<string, string> = { ...(opts.headers ?? {}) };
   if (opts.token) headers.authorization = `Bearer ${opts.token}`;
   if (opts.deviceId) headers['x-device-id'] = opts.deviceId;
@@ -50,7 +49,15 @@ export async function api<T = any>(method: string, path: string, opts: ApiOption
     headers['content-type'] = 'application/json';
   }
   const res = await fetch(API + path, { method, headers, body });
-  const text = await res.text();
+  // coverage counts only successful calls: a 403 from the roles test does not prove an endpoint works
+  if (res.status < 300 || res.status === 304) recordHit(method, path);
+  const isText = /json|text|csv/.test(res.headers.get('content-type') ?? '') || !res.headers.get('content-type');
+  if (!isText) {
+    const buf = Buffer.from(await res.arrayBuffer());
+    return { status: res.status, body: buf as T, headers: res.headers };
+  }
+  // decode by hand: res.text() would drop a UTF-8 BOM, and the CSV reports must keep one for Excel
+  const text = new TextDecoder('utf-8', { ignoreBOM: true }).decode(await res.arrayBuffer());
   let parsed: unknown = null;
   try {
     parsed = text ? JSON.parse(text) : null;
@@ -90,7 +97,7 @@ export function expectOk(res: Res, status = 200): void {
 
 export interface ResetOptions {
   seed?: 'demo' | 'empty';
-  limits?: { order_interval_ms?: number; calls_per_hour?: number };
+  limits?: { order_interval_ms?: number; calls_per_hour?: number; print_retry_ms?: number };
 }
 
 /** Wipe the server and load the fixed demo fixture. Rate limits are off unless given. */
@@ -202,4 +209,15 @@ export function openWs(query: Record<string, string> = {}): Promise<WsClient> {
     ws.once('open', () => resolve(client));
     ws.once('error', reject);
   });
+}
+
+/** Phase 2: a session closes when its bill is paid. Make the bill (no print) and pay it in cash. */
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+export async function settle(sessionId: string, token: string): Promise<any> {
+  const b = await post(`/sessions/${sessionId}/bill`, { print: false }, { token });
+  expectOk(b);
+  const p = await post(`/bills/${b.body.bill.id}/payments`, { method: 'cash', amount: b.body.bill.total }, { token });
+  expectOk(p, 201);
+  expect(p.body.completed).toBe(true);
+  return p.body;
 }

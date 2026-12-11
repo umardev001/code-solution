@@ -3,6 +3,7 @@ import type { Clock } from './clock.js';
 import type { ServerConfig } from './config.js';
 import type { DB } from './db.js';
 import type { Hub } from './hub.js';
+import type { PrintQueue } from './print/queue.js';
 
 export interface RuntimeLimits {
   orderIntervalMs: number;
@@ -26,4 +27,6 @@ export interface Ctx {
   /** actual listening port (set after listen) */
   port: number;
   uploadsDir: string;
+  /** print queue worker (spec Section 12) */
+  printer: PrintQueue;
 }

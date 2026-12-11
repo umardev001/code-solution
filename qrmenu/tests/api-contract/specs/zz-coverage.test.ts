@@ -5,7 +5,7 @@ import { describe, expect, inject, it } from 'vitest';
 import { ENDPOINTS } from '@qrmenu/shared';
 
 describe('contract coverage', () => {
-  it('every endpoint was exercised by the tests', () => {
+  it('every endpoint had at least one successful call in the tests', () => {
     const file = join(inject('hitsDir'), 'hits.txt');
     if (!existsSync(file)) return; // only this file was run (e.g. vitest -t)
     const hit = new Set(readFileSync(file, 'utf8').split('\n').filter(Boolean));

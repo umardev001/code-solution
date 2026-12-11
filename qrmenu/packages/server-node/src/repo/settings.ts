@@ -25,6 +25,7 @@ export interface SettingsRow {
   discount_limits_json: string;
   server_url: string;
   bill_footer: string;
+  slip_lang: string;
   license_json: string;
   menu_version: number;
   updated_at: number;
@@ -62,6 +63,7 @@ export function toSettings(row: SettingsRow): Settings {
     discount_limits: JSON.parse(row.discount_limits_json) as Settings['discount_limits'],
     server_url: row.server_url,
     bill_footer: row.bill_footer,
+    slip_lang: row.slip_lang as Settings['slip_lang'],
     updated_at: row.updated_at,
   };
 }

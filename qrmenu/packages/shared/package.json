@@ -17,7 +17,7 @@
   "files": ["dist", "openapi.json"],
   "scripts": {
     "build": "tsc -p tsconfig.json",
-    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p tsconfig.test.json",
     "test": "vitest run",
     "openapi": "npm run build && node dist/openapi-cli.js openapi.json"
   },
