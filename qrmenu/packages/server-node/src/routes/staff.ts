@@ -22,8 +22,11 @@ import {
 } from '../repo/misc.js';
 import {
   getOrder,
+  getOrderItemRow,
   getOrderRow,
   insertOrder,
+  syncOrderWithItems,
+  toOrderItemDto,
   priceLines,
   sessionActiveOrderCount,
   sessionHasBillableOrActive,
@@ -31,7 +34,20 @@ import {
   type OrderRow,
 } from '../repo/orders.js';
 import { bumpMenuVersion } from '../repo/settings.js';
-import { closeSessionRow, getSessionRow, getTable, getTableRow, listTables, openSession, toSession, type SessionRow } from '../repo/tables.js';
+import {
+  closeSessionRow,
+  getSessionRow,
+  getTable,
+  getTableRow,
+  listSessionSummaries,
+  listTables,
+  mergeSessions,
+  openSession,
+  toSession,
+  transferSession,
+  type SessionRow,
+} from '../repo/tables.js';
+import { assertCanOrder } from '../license.js';
 import type { Ctx } from '../context.js';
 import { queueKots } from '../print/jobs.js';
 import { activeBillForSession, billableOrderRows } from '../repo/bills.js';
@@ -64,6 +80,32 @@ function closeEmptySession(ctx: Ctx, sessionId: string | null, userId: string): 
   if (!s || s.status === 'closed') return null;
   if (sessionHasBillableOrActive(ctx.db, sessionId)) return null;
   return closeSessionRow(ctx, s, userId);
+}
+
+/** A paid takeaway / delivery ticket closes once all its food is handed over. */
+function closePaidTicket(ctx: Ctx, sessionId: string | null, userId: string): SessionRow | null {
+  if (!sessionId) return null;
+  const s = getSessionRow(ctx.db, sessionId);
+  if (!s || s.kind === 'dine_in' || s.status === 'closed') return null;
+  const bill = activeBillForSession(ctx.db, s.id);
+  if (!bill || bill.status !== 'paid') return null;
+  if (sessionActiveOrderCount(ctx.db, s.id) > 0) return null;
+  return closeSessionRow(ctx, s, userId);
+}
+
+/** Events after a transfer / merge: every moved order (new table label on the kitchen), both tables, bill. */
+function moveAfter(ctx: Ctx, sessionId: string, fromTableId: string, toTableId: string): void {
+  for (const r of ctx.db.prepare('SELECT id FROM orders WHERE session_id = ?').all(sessionId) as { id: string }[]) emitOrder(ctx, r.id, 'order.updated');
+  emitSession(ctx, sessionId);
+  emitTable(ctx, fromTableId);
+  emitTable(ctx, toTableId);
+  const bill = activeBillForSession(ctx.db, sessionId);
+  if (bill) emitBill(ctx, bill.id);
+}
+
+function startOfToday(): number {
+  const d = new Date();
+  return new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
 }
 
 export const staffHandlers: HandlerMap = {
@@ -118,7 +160,59 @@ export const staffHandlers: HandlerMap = {
     })();
     emitSession(ctx, closed.id);
     emitTable(ctx, closed.table_id);
-    return { session: toSession(closed), table: getTable(ctx.db, closed.table_id)! };
+    return { session: toSession(closed), table: closed.table_id ? (getTable(ctx.db, closed.table_id) ?? null) : null };
+  },
+
+  tableTransfer: (a) => {
+    const { ctx, params, body } = a;
+    const staff = requireStaff(a);
+    const from = getTableRow(ctx.db, params.id);
+    if (!from) throw notFound('Table');
+    const to = getTableRow(ctx.db, body.to_table_id);
+    if (!to) throw notFound('Table');
+    const r = ctx.db
+      .transaction(() => {
+        const res = transferSession(ctx, from, to);
+        audit(ctx, staff.id, 'table.transfer', 'session', res.session.id, { from: from.label, to: to.label, orders: res.moved });
+        return res;
+      })
+      .immediate();
+    moveAfter(ctx, r.session.id, from.id, to.id);
+    return { session: toSession(r.session), from_table: getTable(ctx.db, from.id)!, to_table: getTable(ctx.db, to.id)!, moved_orders: r.moved };
+  },
+
+  tableMerge: (a) => {
+    const { ctx, params, body } = a;
+    const staff = requireStaff(a);
+    const from = getTableRow(ctx.db, params.id);
+    if (!from) throw notFound('Table');
+    const into = getTableRow(ctx.db, body.into_table_id);
+    if (!into) throw notFound('Table');
+    const r = ctx.db
+      .transaction(() => {
+        const res = mergeSessions(ctx, from, into, staff.id);
+        audit(ctx, staff.id, 'table.merge', 'session', res.target.id, { from: from.label, into: into.label, orders: res.moved, closed_session: res.source.id });
+        return res;
+      })
+      .immediate();
+    // customer phones of the merged table now follow the other session
+    ctx.hub.moveSession(r.source.id, r.target.id);
+    emitSession(ctx, r.source.id);
+    moveAfter(ctx, r.target.id, from.id, into.id);
+    return { session: toSession(r.target), from_table: getTable(ctx.db, from.id)!, to_table: getTable(ctx.db, into.id)!, moved_orders: r.moved };
+  },
+
+  sessionsList: ({ ctx, query }) => {
+    const q = query as { kind?: string; status?: string };
+    const kinds: SessionRow['kind'][] =
+      q.kind === 'takeaway' || q.kind === 'delivery' || q.kind === 'dine_in'
+        ? [q.kind]
+        : q.kind === 'all'
+          ? ['dine_in', 'takeaway', 'delivery']
+          : ['takeaway', 'delivery'];
+    const day = currentBusinessDay(ctx.db);
+    const since = q.status === 'today' ? (day?.opened_at ?? startOfToday()) : null;
+    return { sessions: listSessionSummaries(ctx.db, { kinds, since }) };
   },
 
   // ---------------- orders ----------------
@@ -152,6 +246,10 @@ export const staffHandlers: HandlerMap = {
       where.push('table_id = ?');
       args.push(query.table_id);
     }
+    if (query.station) {
+      where.push('id IN (SELECT order_id FROM order_items WHERE station = ? COLLATE NOCASE)');
+      args.push(query.station);
+    }
     const limit = query.limit ?? 300;
     // newest N, returned oldest first (kitchen reads top to bottom)
     const rows = ctx.db
@@ -170,15 +268,34 @@ export const staffHandlers: HandlerMap = {
     const { ctx } = a;
     const staff = requireStaff(a);
     const body = a.body as StaffOrderBody;
-    const type = body.type ?? (body.table_id ? 'dine_in' : 'takeaway');
+    // an open takeaway / delivery ticket gets more food
+    const ticket = body.session_id ? getSessionRow(ctx.db, body.session_id) : undefined;
+    if (body.session_id) {
+      if (!ticket) throw notFound('Session');
+      if (ticket.kind === 'dine_in') throw new ApiError('VALIDATION_ERROR', 'session_id is for takeaway / delivery tickets; use table_id', { field: 'session_id' });
+      if (body.table_id) throw new ApiError('VALIDATION_ERROR', 'A takeaway / delivery ticket has no table', { field: 'table_id' });
+      if (body.type && body.type !== ticket.kind) throw new ApiError('VALIDATION_ERROR', `This ticket is ${ticket.kind}`, { field: 'type' });
+      if (ticket.status === 'closed') throw new ApiError('SESSION_CLOSED', 'This ticket is already closed');
+      if (ticket.status !== 'open') throw new ApiError('SESSION_CLOSED', 'The bill of this ticket is already made');
+    }
+    const type = ticket?.kind ?? body.type ?? (body.table_id ? 'dine_in' : 'takeaway');
     if (type === 'dine_in' && !body.table_id) throw new ApiError('VALIDATION_ERROR', 'Dine-in order needs a table', { field: 'table_id' });
+    if (type !== 'dine_in' && body.table_id) throw new ApiError('VALIDATION_ERROR', 'A takeaway / delivery order has no table', { field: 'table_id' });
+    if (type === 'delivery' && !ticket && (!body.customer?.phone?.trim() || !body.customer?.address?.trim())) {
+      throw new ApiError('VALIDATION_ERROR', 'Delivery needs the customer phone and address', { field: 'customer' });
+    }
     const table = body.table_id ? getTableRow(ctx.db, body.table_id) : undefined;
     if (body.table_id && !table) throw notFound('Table');
 
-    if (body.client_order_id && table) {
-      const existing = ctx.db.prepare('SELECT * FROM orders WHERE table_id = ? AND client_order_id = ?').get(table.id, body.client_order_id) as OrderRow | undefined;
+    if (body.client_order_id) {
+      const existing = (
+        table
+          ? ctx.db.prepare('SELECT * FROM orders WHERE table_id = ? AND client_order_id = ?').get(table.id, body.client_order_id)
+          : ctx.db.prepare('SELECT * FROM orders WHERE table_id IS NULL AND client_order_id = ? AND created_by = ?').get(body.client_order_id, staff.id)
+      ) as OrderRow | undefined;
       if (existing) return { order: toOrders(ctx.db, [existing])[0] };
     }
+    assertCanOrder(ctx);
 
     const lines = priceLines(ctx.db, body.items);
     let openedSession: string | null = null;
@@ -186,7 +303,16 @@ export const staffHandlers: HandlerMap = {
       .transaction((): OrderRow => {
         let session: SessionRow | undefined;
         let isAddon = false;
-        if (table && type === 'dine_in') {
+        if (type !== 'dine_in') {
+          if (ticket) {
+            session = getSessionRow(ctx.db, ticket.id)!;
+            if (session.status !== 'open') throw new ApiError('SESSION_CLOSED', 'The bill of this ticket is already made');
+            isAddon = sessionHasBillableOrActive(ctx.db, session.id);
+          } else {
+            session = openSession(ctx, null, null, { kind: type, customer: body.customer });
+            openedSession = session.id;
+          }
+        } else if (table) {
           const fresh = getTableRow(ctx.db, table.id)!;
           session = fresh.current_session_id ? getSessionRow(ctx.db, fresh.current_session_id) : undefined;
           if (!session || session.status === 'closed') {
@@ -227,9 +353,10 @@ export const staffHandlers: HandlerMap = {
     const { ctx, params } = a;
     const o = loadOrderOr404(ctx, params.id);
     if (o.status !== 'pending_approval') throw new ApiError('INVALID_STATUS_TRANSITION', `Order is ${o.status}, not waiting for approval`);
+    const staff = requireStaff(a);
     const now = ctx.clock.now();
     ctx.db.transaction(() => {
-      ctx.db.prepare(`UPDATE orders SET status = 'new', accepted_at = ?, updated_at = ? WHERE id = ?`).run(now, now, o.id);
+      ctx.db.prepare(`UPDATE orders SET status = 'new', accepted_at = ?, accepted_by = ?, updated_at = ? WHERE id = ?`).run(now, staff.id, now, o.id);
       queueKots(ctx, o.id);
     })();
     ctx.printer.kick();
@@ -265,12 +392,99 @@ export const staffHandlers: HandlerMap = {
     if (o.status === target) return { order: getOrder(ctx.db, o.id)! };
     if (!canTransition(o.status, target)) throw new ApiError('INVALID_STATUS_TRANSITION', `Cannot change ${o.status} to ${target}`, { from: o.status, to: target });
     const now = ctx.clock.now();
-    if (target === 'preparing') ctx.db.prepare(`UPDATE orders SET status = 'preparing', ready_at = NULL, updated_at = ? WHERE id = ?`).run(now, o.id);
-    if (target === 'ready') ctx.db.prepare(`UPDATE orders SET status = 'ready', ready_at = ?, updated_at = ? WHERE id = ?`).run(now, now, o.id);
-    if (target === 'served') ctx.db.prepare(`UPDATE orders SET status = 'served', served_at = ?, updated_at = ? WHERE id = ?`).run(now, now, o.id);
+    const closed = ctx.db.transaction(() => {
+      if (target === 'preparing') {
+        ctx.db.prepare(`UPDATE orders SET status = 'preparing', ready_at = NULL, updated_at = ? WHERE id = ?`).run(now, o.id);
+        // back from "ready": the item ticks go too
+        if (o.status === 'ready') ctx.db.prepare('UPDATE order_items SET ready_at = NULL WHERE order_id = ?').run(o.id);
+      }
+      if (target === 'ready') {
+        ctx.db.prepare(`UPDATE orders SET status = 'ready', ready_at = ?, updated_at = ? WHERE id = ?`).run(now, now, o.id);
+        ctx.db.prepare('UPDATE order_items SET ready_at = ? WHERE order_id = ? AND ready_at IS NULL AND cancelled = 0').run(now, o.id);
+      }
+      if (target === 'served') {
+        ctx.db.prepare(`UPDATE orders SET status = 'served', served_at = ?, served_by = ?, updated_at = ? WHERE id = ?`).run(now, staff.id, now, o.id);
+        return closePaidTicket(ctx, o.session_id, staff.id);
+      }
+      return null;
+    })();
     emitOrder(ctx, o.id, 'order.updated');
+    if (closed) emitSession(ctx, closed.id);
+    else if (o.session_id && o.table_id === null) emitSession(ctx, o.session_id);
     emitTable(ctx, o.table_id);
     return { order: getOrder(ctx.db, o.id)! };
+  },
+
+  orderItemReady: (a) => {
+    const { ctx, params, body } = a;
+    const o = loadOrderOr404(ctx, params.id);
+    const it = getOrderItemRow(ctx.db, o.id, params.item_id);
+    if (!it) throw notFound('Order item');
+    if (it.cancelled) throw new ApiError('CONFLICT', 'This item was cancelled');
+    if (!['new', 'preparing', 'ready'].includes(o.status)) throw new ApiError('INVALID_STATUS_TRANSITION', `The order is ${o.status}`, { status: o.status });
+    const now = ctx.clock.now();
+    ctx.db.transaction(() => {
+      ctx.db.prepare('UPDATE order_items SET ready_at = ? WHERE id = ?').run(body.ready ? (it.ready_at ?? now) : null, it.id);
+      syncOrderWithItems(ctx, getOrderRow(ctx.db, o.id)!);
+    })();
+    emitOrder(ctx, o.id, 'order.updated');
+    emitTable(ctx, o.table_id);
+    if (o.session_id && o.table_id === null) emitSession(ctx, o.session_id);
+    return { order: getOrder(ctx.db, o.id)! };
+  },
+
+  orderItemCancel: (a) => {
+    const { ctx, params, body } = a;
+    const staff = requireStaff(a);
+    const o = loadOrderOr404(ctx, params.id);
+    const it = getOrderItemRow(ctx.db, o.id, params.item_id);
+    if (!it) throw notFound('Order item');
+    if (it.cancelled) throw new ApiError('CONFLICT', 'This item is already cancelled');
+    if (!['pending_approval', 'new', 'preparing', 'ready'].includes(o.status)) {
+      throw new ApiError('INVALID_STATUS_TRANSITION', `An item of a ${o.status} order cannot be cancelled`);
+    }
+    if (!canCancel(staff.role, o.status)) throw new ApiError('FORBIDDEN', 'Only a Manager or Owner can cancel after cooking started');
+    assertBillChangeable(ctx, o.session_id);
+    const left = (ctx.db.prepare('SELECT COUNT(*) n FROM order_items WHERE order_id = ? AND cancelled = 0').get(o.id) as { n: number }).n;
+    const now = ctx.clock.now();
+    const kotSent = ['new', 'preparing', 'ready'].includes(o.status);
+    let billId: string | null = null;
+    const closed = ctx.db.transaction(() => {
+      ctx.db
+        .prepare('UPDATE order_items SET cancelled = 1, cancel_reason = ?, cancelled_by = ?, cancelled_at = ? WHERE id = ?')
+        .run(body.reason, staff.id, now, it.id);
+      audit(ctx, staff.id, 'order.item_cancel', 'order', o.id, {
+        reason: body.reason,
+        item: it.name_snapshot,
+        qty: it.qty,
+        amount: it.line_total,
+        from_status: o.status,
+        day_no: o.day_no,
+      });
+      if (kotSent) queueKots(ctx, o.id, { heading: 'CANCEL', items: [toOrderItemDto(getOrderItemRow(ctx.db, o.id, it.id)!)] });
+      if (left <= 1) {
+        // last item gone: the whole order is cancelled
+        ctx.db.prepare(`UPDATE orders SET status = 'cancelled', cancel_reason = ?, cancelled_by = ?, updated_at = ? WHERE id = ?`).run(body.reason, staff.id, now, o.id);
+      } else if (kotSent) {
+        syncOrderWithItems(ctx, getOrderRow(ctx.db, o.id)!);
+      } else {
+        ctx.db.prepare('UPDATE orders SET updated_at = ? WHERE id = ?').run(now, o.id);
+      }
+      if (o.session_id) billId = refreshOpenBill(ctx, o.session_id, staff.id);
+      return left <= 1 ? closeEmptySession(ctx, o.session_id, staff.id) : null;
+    })();
+    ctx.printer.kick();
+    if (billId) emitBill(ctx, billId);
+    emitOrder(ctx, o.id, left <= 1 ? 'order.cancelled' : 'order.updated');
+    if (closed) emitSession(ctx, closed.id);
+    else if (o.session_id && o.table_id === null) emitSession(ctx, o.session_id);
+    emitTable(ctx, o.table_id);
+    return { order: getOrder(ctx.db, o.id)! };
+  },
+
+  stationsList: ({ ctx }) => {
+    const rows = ctx.db.prepare(`SELECT DISTINCT station FROM categories WHERE station <> '' ORDER BY station COLLATE NOCASE`).all() as { station: string }[];
+    return { stations: rows.map((r) => r.station) };
   },
 
   orderCancel: (a) => {
@@ -284,12 +498,17 @@ export const staffHandlers: HandlerMap = {
     assertBillChangeable(ctx, o.session_id);
     const now = ctx.clock.now();
     let billId: string | null = null;
+    const kotSent = ['new', 'preparing', 'ready'].includes(o.status);
     const closed = ctx.db.transaction(() => {
+      const before = getOrder(ctx.db, o.id)!;
       ctx.db.prepare(`UPDATE orders SET status = 'cancelled', cancel_reason = ?, cancelled_by = ?, updated_at = ? WHERE id = ?`).run(body.reason, staff.id, now, o.id);
-      audit(ctx, staff.id, 'order.cancel', 'order', o.id, { reason: body.reason, from_status: o.status, day_no: o.day_no });
+      audit(ctx, staff.id, 'order.cancel', 'order', o.id, { reason: body.reason, from_status: o.status, day_no: o.day_no, amount: before.total });
+      // the kitchen already has the KOT: tell it to stop (spec Section 12, CANCEL KOT)
+      if (kotSent) queueKots(ctx, o.id, { heading: 'CANCEL', items: before.items.filter((i) => !i.cancelled) });
       if (o.session_id) billId = refreshOpenBill(ctx, o.session_id, staff.id);
       return closeEmptySession(ctx, o.session_id, staff.id);
     })();
+    ctx.printer.kick();
     if (billId) emitBill(ctx, billId);
     emitOrder(ctx, o.id, 'order.cancelled');
     if (closed) emitSession(ctx, closed.id);

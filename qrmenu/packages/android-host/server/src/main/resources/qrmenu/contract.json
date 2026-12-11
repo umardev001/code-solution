@@ -128,6 +128,10 @@
   ],
   "system.info": [
    "owner"
+  ],
+  "audit.view": [
+   "owner",
+   "manager"
   ]
  },
  "errorStatus": {
@@ -157,6 +161,11 @@
   "BACKUP_TOO_NEW": 409,
   "BACKUP_FOLDER": 400,
   "SETUP_DONE": 409,
+  "TABLE_OCCUPIED": 409,
+  "BILL_EXISTS": 409,
+  "LICENSE_INVALID": 400,
+  "LICENSE_EXPIRED": 402,
+  "LICENSE_LIMIT": 403,
   "INTERNAL": 500
  },
  "eventRoles": {
@@ -277,6 +286,11 @@
   "autoEveryMs": 7200000,
   "maxBytes": 536870912,
   "nameRe": "^qrmenu-(\\d{8})-(\\d{6})(?:-(\\d{1,3}))?-(manual|auto|day-close|before-restore|before-update)\\.qrbackup$"
+ },
+ "license": {
+  "publicKey": "",
+  "keyPrefix": "QRM1.",
+  "trialDays": 14
  },
  "endpoints": [
   {
@@ -465,6 +479,20 @@
    "body": null
   },
   {
+   "id": "publicBill",
+   "method": "GET",
+   "path": "/public/bill",
+   "auth": "customer",
+   "permissions": [],
+   "bodyKind": null,
+   "responseKind": "json",
+   "csv": false,
+   "status": 200,
+   "testOnly": false,
+   "query": null,
+   "body": null
+  },
+  {
    "id": "publicCallCreate",
    "method": "POST",
    "path": "/public/calls",
@@ -609,6 +637,12 @@
       "minLength": 1,
       "maxLength": 64
      },
+     "station": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 30,
+      "x-trim": true
+     },
      "limit": {
       "type": "integer",
       "minimum": 1,
@@ -654,6 +688,32 @@
        "takeaway",
        "delivery"
       ]
+     },
+     "session_id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64
+     },
+     "customer": {
+      "type": "object",
+      "properties": {
+       "name": {
+        "type": "string",
+        "maxLength": 80,
+        "x-trim": true
+       },
+       "phone": {
+        "type": "string",
+        "pattern": "^[0-9+\\- ]{0,20}$",
+        "x-trim": true
+       },
+       "address": {
+        "type": "string",
+        "maxLength": 300,
+        "x-trim": true
+       }
+      },
+      "additionalProperties": false
      },
      "items": {
       "minItems": 1,
@@ -862,6 +922,174 @@
     ],
     "additionalProperties": false
    }
+  },
+  {
+   "id": "orderItemReady",
+   "method": "PATCH",
+   "path": "/orders/:id/items/:item_id",
+   "auth": "staff",
+   "permissions": [
+    "orders.kitchen_status"
+   ],
+   "bodyKind": "json",
+   "responseKind": "json",
+   "csv": false,
+   "status": 200,
+   "testOnly": false,
+   "query": null,
+   "body": {
+    "type": "object",
+    "properties": {
+     "ready": {
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "ready"
+    ],
+    "additionalProperties": false
+   }
+  },
+  {
+   "id": "orderItemCancel",
+   "method": "POST",
+   "path": "/orders/:id/items/:item_id/cancel",
+   "auth": "staff",
+   "permissions": [
+    "orders.cancel"
+   ],
+   "bodyKind": "json",
+   "responseKind": "json",
+   "csv": false,
+   "status": 200,
+   "testOnly": false,
+   "query": null,
+   "body": {
+    "type": "object",
+    "properties": {
+     "reason": {
+      "type": "string",
+      "minLength": 2,
+      "maxLength": 200,
+      "x-trim": true
+     }
+    },
+    "required": [
+     "reason"
+    ],
+    "additionalProperties": false
+   }
+  },
+  {
+   "id": "stationsList",
+   "method": "GET",
+   "path": "/stations",
+   "auth": "staff",
+   "permissions": [
+    "orders.view"
+   ],
+   "bodyKind": null,
+   "responseKind": "json",
+   "csv": false,
+   "status": 200,
+   "testOnly": false,
+   "query": null,
+   "body": null
+  },
+  {
+   "id": "tableTransfer",
+   "method": "POST",
+   "path": "/tables/:id/transfer",
+   "auth": "staff",
+   "permissions": [
+    "tables.transfer"
+   ],
+   "bodyKind": "json",
+   "responseKind": "json",
+   "csv": false,
+   "status": 200,
+   "testOnly": false,
+   "query": null,
+   "body": {
+    "type": "object",
+    "properties": {
+     "to_table_id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64
+     }
+    },
+    "required": [
+     "to_table_id"
+    ],
+    "additionalProperties": false
+   }
+  },
+  {
+   "id": "tableMerge",
+   "method": "POST",
+   "path": "/tables/:id/merge",
+   "auth": "staff",
+   "permissions": [
+    "tables.transfer"
+   ],
+   "bodyKind": "json",
+   "responseKind": "json",
+   "csv": false,
+   "status": 200,
+   "testOnly": false,
+   "query": null,
+   "body": {
+    "type": "object",
+    "properties": {
+     "into_table_id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64
+     }
+    },
+    "required": [
+     "into_table_id"
+    ],
+    "additionalProperties": false
+   }
+  },
+  {
+   "id": "sessionsList",
+   "method": "GET",
+   "path": "/sessions",
+   "auth": "staff",
+   "permissions": [
+    "bill.manage"
+   ],
+   "bodyKind": null,
+   "responseKind": "json",
+   "csv": false,
+   "status": 200,
+   "testOnly": false,
+   "query": {
+    "type": "object",
+    "properties": {
+     "kind": {
+      "type": "string",
+      "enum": [
+       "counter",
+       "takeaway",
+       "delivery",
+       "dine_in",
+       "all"
+      ]
+     },
+     "status": {
+      "type": "string",
+      "enum": [
+       "open",
+       "today"
+      ]
+     }
+    }
+   },
+   "body": null
   },
   {
    "id": "sessionClose",
@@ -1324,6 +1552,123 @@
    "body": null
   },
   {
+   "id": "reportHourly",
+   "method": "GET",
+   "path": "/reports/hourly",
+   "auth": "staff",
+   "permissions": [
+    "reports.view"
+   ],
+   "bodyKind": null,
+   "responseKind": "json",
+   "csv": true,
+   "status": 200,
+   "testOnly": false,
+   "query": {
+    "type": "object",
+    "properties": {
+     "day": {
+      "type": "string",
+      "maxLength": 64
+     },
+     "from": {
+      "type": "string",
+      "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+     },
+     "to": {
+      "type": "string",
+      "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+     },
+     "format": {
+      "type": "string",
+      "enum": [
+       "json",
+       "csv"
+      ]
+     }
+    }
+   },
+   "body": null
+  },
+  {
+   "id": "reportStaff",
+   "method": "GET",
+   "path": "/reports/staff",
+   "auth": "staff",
+   "permissions": [
+    "reports.view"
+   ],
+   "bodyKind": null,
+   "responseKind": "json",
+   "csv": true,
+   "status": 200,
+   "testOnly": false,
+   "query": {
+    "type": "object",
+    "properties": {
+     "day": {
+      "type": "string",
+      "maxLength": 64
+     },
+     "from": {
+      "type": "string",
+      "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+     },
+     "to": {
+      "type": "string",
+      "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+     },
+     "format": {
+      "type": "string",
+      "enum": [
+       "json",
+       "csv"
+      ]
+     }
+    }
+   },
+   "body": null
+  },
+  {
+   "id": "reportCancellations",
+   "method": "GET",
+   "path": "/reports/cancellations",
+   "auth": "staff",
+   "permissions": [
+    "reports.view"
+   ],
+   "bodyKind": null,
+   "responseKind": "json",
+   "csv": true,
+   "status": 200,
+   "testOnly": false,
+   "query": {
+    "type": "object",
+    "properties": {
+     "day": {
+      "type": "string",
+      "maxLength": 64
+     },
+     "from": {
+      "type": "string",
+      "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+     },
+     "to": {
+      "type": "string",
+      "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+     },
+     "format": {
+      "type": "string",
+      "enum": [
+       "json",
+       "csv"
+      ]
+     }
+    }
+   },
+   "body": null
+  },
+  {
    "id": "printJobsList",
    "method": "GET",
    "path": "/print-jobs",
@@ -1639,6 +1984,11 @@
         "type": "null"
        }
       ]
+     },
+     "station": {
+      "type": "string",
+      "maxLength": 30,
+      "x-trim": true
      }
     },
     "required": [
@@ -1694,6 +2044,11 @@
         "type": "null"
        }
       ]
+     },
+     "station": {
+      "type": "string",
+      "maxLength": 30,
+      "x-trim": true
      }
     },
     "additionalProperties": false
@@ -3157,6 +3512,117 @@
    "body": null
   },
   {
+   "id": "adminAudit",
+   "method": "GET",
+   "path": "/admin/audit",
+   "auth": "staff",
+   "permissions": [
+    "audit.view"
+   ],
+   "bodyKind": null,
+   "responseKind": "json",
+   "csv": false,
+   "status": 200,
+   "testOnly": false,
+   "query": {
+    "type": "object",
+    "properties": {
+     "from": {
+      "type": "string",
+      "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+     },
+     "to": {
+      "type": "string",
+      "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+     },
+     "user_id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64
+     },
+     "action": {
+      "type": "string",
+      "maxLength": 40,
+      "pattern": "^[a-z_]+\\.?[a-z_]*$",
+      "x-trim": true
+     },
+     "before": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64
+     },
+     "limit": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 500
+     }
+    }
+   },
+   "body": null
+  },
+  {
+   "id": "licenseStatus",
+   "method": "GET",
+   "path": "/license",
+   "auth": "staff",
+   "permissions": [
+    "orders.view"
+   ],
+   "bodyKind": null,
+   "responseKind": "json",
+   "csv": false,
+   "status": 200,
+   "testOnly": false,
+   "query": null,
+   "body": null
+  },
+  {
+   "id": "adminLicense",
+   "method": "GET",
+   "path": "/admin/license",
+   "auth": "staff",
+   "permissions": [
+    "backup.manage"
+   ],
+   "bodyKind": null,
+   "responseKind": "json",
+   "csv": false,
+   "status": 200,
+   "testOnly": false,
+   "query": null,
+   "body": null
+  },
+  {
+   "id": "adminLicenseActivate",
+   "method": "POST",
+   "path": "/admin/license",
+   "auth": "staff",
+   "permissions": [
+    "backup.manage"
+   ],
+   "bodyKind": "json",
+   "responseKind": "json",
+   "csv": false,
+   "status": 200,
+   "testOnly": false,
+   "query": null,
+   "body": {
+    "type": "object",
+    "properties": {
+     "key": {
+      "type": "string",
+      "minLength": 20,
+      "maxLength": 4000,
+      "x-trim": true
+     }
+    },
+    "required": [
+     "key"
+    ],
+    "additionalProperties": false
+   }
+  },
+  {
    "id": "testReset",
    "method": "POST",
    "path": "/__test__/reset",
@@ -3268,6 +3734,33 @@
      "ip_changed",
      "previous_ip",
      "wifi_connected"
+    ],
+    "additionalProperties": false
+   }
+  },
+  {
+   "id": "testLicenseKey",
+   "method": "POST",
+   "path": "/__test__/license-key",
+   "auth": "none",
+   "permissions": [],
+   "bodyKind": "json",
+   "responseKind": "json",
+   "csv": false,
+   "status": 200,
+   "testOnly": true,
+   "query": null,
+   "body": {
+    "type": "object",
+    "properties": {
+     "public_key": {
+      "type": "string",
+      "minLength": 40,
+      "maxLength": 64
+     }
+    },
+    "required": [
+     "public_key"
     ],
     "additionalProperties": false
    }

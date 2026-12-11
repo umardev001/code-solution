@@ -1,0 +1,29 @@
+{
+ "generatedFrom": "packages/server-node/src/license.ts (do not edit)",
+ "device_codes": [
+  {
+   "raw": "linux:4c4c4544003510398052b4c04f4e5a32",
+   "code": "QRM-HZ5V-G2FQ-AP3S"
+  },
+  {
+   "raw": "android:9774d56d682e549c",
+   "code": "QRM-G3G6-CUQE-C75J"
+  },
+  {
+   "raw": "win:3F2504E0-4F89-11D3-9A0C-0305E82C3301",
+   "code": "QRM-ISUT-ENMZ-QXZQ"
+  },
+  {
+   "raw": "  Mixed Case Id  ",
+   "code": "QRM-6W4C-OPGG-OV7M"
+  },
+  {
+   "raw": "file:0b6f8d2e-5c1a-4e0f-9d7b-3a2c1e4f5a6b",
+   "code": "QRM-W5QF-M5ZD-4J4I"
+  },
+  {
+   "raw": "",
+   "code": "QRM-R7JR-A5ED-TJUS"
+  }
+ ]
+}

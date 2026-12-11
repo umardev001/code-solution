@@ -15,9 +15,10 @@ class HubClient(
     val kind: String, // staff | customer | public
     val role: String?,
     val userId: String?,
-    val sessionId: String?,
+    /** a merged table moves its customers to the other session */
+    @Volatile var sessionId: String?,
     val deviceId: String?,
-    val channels: Set<String>,
+    @Volatile var channels: Set<String>,
     /** token expiry; the socket is closed once it passes */
     val exp: Long?,
 ) {
@@ -97,6 +98,19 @@ class Hub(private val clock: Clock) {
                 clients.remove(c)
             }
         }
+    }
+
+    /** Table merged: customer phones of the old session now listen on the session it was merged into. */
+    @Synchronized
+    fun moveSession(fromSessionId: String, toSessionId: String): Int {
+        var n = 0
+        for (c in clients) {
+            if (c.kind != "customer" || c.sessionId != fromSessionId) continue
+            c.sessionId = toSessionId
+            c.channels = channelsFor("customer", null, toSessionId)
+            n++
+        }
+        return n
     }
 
     fun onlineDeviceIds(): Set<String> = clients.mapNotNull { it.deviceId }.toSet()

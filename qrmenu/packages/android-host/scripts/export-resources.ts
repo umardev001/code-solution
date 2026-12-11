@@ -28,6 +28,9 @@ import {
   EVENT_ROLES,
   ITEM_TAGS,
   LIMITS,
+  LICENSE_KEY_PREFIX,
+  LICENSE_PUBLIC_KEY,
+  TRIAL_DAYS,
   PERMISSION_MATRIX,
   ROLES,
   STATUS_TRANSITIONS,
@@ -36,6 +39,7 @@ import {
 } from '../../shared/src/index.js';
 import { calculateBill, discountPercentBp, type BillSettings, type Discount } from '../../shared/src/bill.js';
 import { LATEST_SCHEMA_VERSION, MIGRATIONS } from '../../server-node/src/migrations.js';
+import { deviceCodeFrom } from '../../server-node/src/license.js';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const OUT = join(here, '..', 'server', 'src', 'main', 'resources', 'qrmenu');
@@ -96,6 +100,12 @@ const contract = {
     maxBytes: BACKUP_MAX_BYTES,
     nameRe: BACKUP_NAME_RE.source,
   },
+  license: {
+    /** Ed25519 public key (base64 of 32 bytes); empty until the license tool "keygen" was run */
+    publicKey: LICENSE_PUBLIC_KEY,
+    keyPrefix: LICENSE_KEY_PREFIX,
+    trialDays: TRIAL_DAYS,
+  },
   endpoints,
 };
 
@@ -137,10 +147,17 @@ function billVectors() {
 
 const TEST_OUT = join(here, '..', 'jvm', 'src', 'test', 'resources');
 
+/** Device codes from the Node server: the Kotlin host must make the same code from the same id. */
+function licenseVectors() {
+  const raw = ['linux:4c4c4544003510398052b4c04f4e5a32', 'android:9774d56d682e549c', 'win:3F2504E0-4F89-11D3-9A0C-0305E82C3301', '  Mixed Case Id  ', 'file:0b6f8d2e-5c1a-4e0f-9d7b-3a2c1e4f5a6b', ''];
+  return { generatedFrom: 'packages/server-node/src/license.ts (do not edit)', device_codes: raw.map((r) => ({ raw: r, code: deviceCodeFrom(r) })) };
+}
+
 const files: Record<string, string> = {
   [join(OUT, 'contract.json')]: JSON.stringify(contract, null, 1) + '\n',
   [join(OUT, 'migrations.json')]: JSON.stringify(migrations, null, 1) + '\n',
   [join(TEST_OUT, 'bill-vectors.json')]: JSON.stringify(billVectors()) + '\n',
+  [join(TEST_OUT, 'license-vectors.json')]: JSON.stringify(licenseVectors(), null, 1) + '\n',
 };
 
 let stale = 0;

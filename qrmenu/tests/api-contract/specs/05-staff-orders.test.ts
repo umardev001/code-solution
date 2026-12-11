@@ -137,10 +137,11 @@ describe('POST /orders (manual order, customer without phone)', () => {
     expect(t4.session.waiter_id).toBe(fx.user('waiter').id);
   });
 
-  it('cashier takes a takeaway order (no table)', async () => {
+  it('cashier takes a takeaway order (no table): it opens a takeaway ticket (Phase 5)', async () => {
     const res = await post('/orders', { type: 'takeaway', items: [line(fx.item('Zinger').id, 2)] }, { token: await fx.token('cashier') });
     expectOk(res, 201);
-    expect(res.body.order).toMatchObject({ source: 'counter', type: 'takeaway', table_id: null, session_id: null, total: 110000 });
+    expect(res.body.order).toMatchObject({ source: 'counter', type: 'takeaway', table_id: null, table_label: null, total: 110000 });
+    expect(res.body.order.session_id).toEqual(expect.any(String));
   });
 
   it('dine-in without table, unknown table, kitchen role -> refused', async () => {

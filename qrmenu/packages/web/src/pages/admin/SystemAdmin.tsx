@@ -1,7 +1,7 @@
 /** Server address for phones, version, data folder, connected devices (block a misbehaving phone). */
 import type { Device } from '@qrmenu/shared';
 import { api } from '../../lib/api';
-import { errorText, useI18n } from '../../lib/i18n';
+import { errorText, useI18n, type TKey } from '../../lib/i18n';
 import { useToast } from '../../lib/hooks';
 import { Badge, Button, Card, Toast } from '../../components/ui';
 import { BackupsCard } from './BackupsCard';
@@ -16,7 +16,7 @@ interface SystemInfo {
   data_dir: string;
   uptime_s: number;
   server_time: number;
-  license: { status: string; edition: string };
+  license: { status: string; edition: string | null; days_left: number | null };
   devices: Device[];
   ws_clients: number;
 }
@@ -42,7 +42,7 @@ export function SystemAdmin() {
     [t('admin.ipAddresses'), <span className="font-num">{d.ip_addresses.join(', ') || '—'}</span>],
     ['Port', <span className="font-num">{d.port}</span>],
     [t('admin.version'), <span className="font-num">{d.version}</span>],
-    [t('admin.license'), `${d.license.edition} · ${d.license.status}`],
+    [t('admin.license'), `${t(`lic.status.${d.license.status}` as TKey)}${d.license.edition ? ` · ${d.license.edition.toUpperCase()}` : ''}${d.license.days_left !== null ? ` · ${t('lic.daysLeft', { n: d.license.days_left })}` : ''}`],
     [t('admin.dataFolder'), <span className="font-num break-all text-sm">{d.data_dir}</span>],
     [t('admin.uptime'), <span className="font-num">{up}</span>],
     [t('admin.liveScreens'), <span className="font-num">{d.ws_clients}</span>],

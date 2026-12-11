@@ -334,6 +334,51 @@ UPDATE settings SET setup_done = 1
  WHERE EXISTS (SELECT 1 FROM orders) OR EXISTS (SELECT 1 FROM tables) OR (SELECT COUNT(*) FROM users) > 1;
 `,
   },
+  {
+    version: 4,
+    name: 'Phase 5: takeaway / delivery tickets, transfer / merge, item-level KDS, stations, license',
+    sql: /* sql */ `
+-- table_sessions.table_id becomes optional (a takeaway / delivery ticket has no table).
+-- SQLite cannot drop NOT NULL, so the table is rebuilt; foreign keys are checked at COMMIT.
+PRAGMA defer_foreign_keys = ON;
+CREATE TABLE table_sessions_v3 AS SELECT * FROM table_sessions;
+DROP TABLE table_sessions;
+CREATE TABLE table_sessions (
+  id TEXT PRIMARY KEY,
+  table_id TEXT REFERENCES tables (id),
+  opened_at INTEGER NOT NULL,
+  closed_at INTEGER,
+  status TEXT NOT NULL DEFAULT 'open' CHECK (status IN ('open', 'bill_printed', 'closed')),
+  session_code TEXT NOT NULL,
+  guests INTEGER,
+  waiter_id TEXT,
+  closed_by TEXT,
+  kind TEXT NOT NULL DEFAULT 'dine_in' CHECK (kind IN ('dine_in', 'takeaway', 'delivery')),
+  customer_name TEXT NOT NULL DEFAULT '',
+  customer_phone TEXT NOT NULL DEFAULT '',
+  customer_address TEXT NOT NULL DEFAULT '',
+  merged_into TEXT
+);
+INSERT INTO table_sessions (id, table_id, opened_at, closed_at, status, session_code, guests, waiter_id, closed_by)
+  SELECT id, table_id, opened_at, closed_at, status, session_code, guests, waiter_id, closed_by FROM table_sessions_v3;
+DROP TABLE table_sessions_v3;
+CREATE INDEX table_sessions_table ON table_sessions (table_id, closed_at);
+CREATE INDEX table_sessions_open ON table_sessions (kind, status);
+
+-- kitchen stations (Grill, Pizza, Drinks) and item-level ready ticks
+ALTER TABLE categories ADD COLUMN station TEXT NOT NULL DEFAULT '';
+ALTER TABLE order_items ADD COLUMN station TEXT NOT NULL DEFAULT '';
+ALTER TABLE order_items ADD COLUMN ready_at INTEGER;
+ALTER TABLE order_items ADD COLUMN cancelled_by TEXT;
+ALTER TABLE order_items ADD COLUMN cancelled_at INTEGER;
+
+-- who approved / served an order (staff report)
+ALTER TABLE orders ADD COLUMN accepted_by TEXT;
+ALTER TABLE orders ADD COLUMN served_by TEXT;
+CREATE INDEX orders_created ON orders (created_at);
+CREATE INDEX audit_log_user ON audit_log (user_id, at);
+`,
+  },
 ];
 
 export const LATEST_SCHEMA_VERSION = MIGRATIONS[MIGRATIONS.length - 1].version;

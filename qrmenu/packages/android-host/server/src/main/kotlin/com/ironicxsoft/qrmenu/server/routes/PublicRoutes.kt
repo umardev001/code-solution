@@ -2,6 +2,9 @@ package com.ironicxsoft.qrmenu.server.routes
 
 import com.ironicxsoft.qrmenu.server.Ctx
 import com.ironicxsoft.qrmenu.server.Emit
+import com.ironicxsoft.qrmenu.server.License
+import com.ironicxsoft.qrmenu.server.core.BillCalc
+import com.ironicxsoft.qrmenu.server.repo.Bills
 import com.ironicxsoft.qrmenu.server.core.ApiError
 import com.ironicxsoft.qrmenu.server.core.Crypto
 import com.ironicxsoft.qrmenu.server.core.Ids
@@ -92,6 +95,47 @@ object PublicRoutes {
             )
         },
 
+        "publicBill" to { a ->
+            val ctx = a.ctx
+            val cust = a.requireCustomer()
+            val settings = SettingsRepo.row(ctx.db)
+            val sid = cust.session?.strOrNull("id")
+            val bill = sid?.let { Bills.activeBillForSession(ctx.db, it) }
+            if (bill != null) {
+                val b = Bills.toBill(ctx.db, bill)
+                obj(
+                    "status" to if (b["status"] == "paid") "paid" else "printed",
+                    "bill_no" to b["bill_no"],
+                    "lines" to b["lines"],
+                    "breakdown" to obj(
+                        "subtotal" to b["subtotal"], "discount_type" to b["discount_type"], "discount_value" to b["discount_value"],
+                        "discount_amount" to b["discount_amount"], "net_subtotal" to b["net_subtotal"], "service_charge" to b["service_charge"],
+                        "tax" to b["tax"], "tax_included" to b["tax_included"], "tax_added" to b["tax_added"], "gross_total" to b["gross_total"],
+                        "rounding" to b["rounding"], "total" to b["total"],
+                    ),
+                    "paid" to b["paid"],
+                    "balance" to b["balance"],
+                    "currency" to settings["currency"],
+                    "orders" to (b["order_ids"] as List<*>).size,
+                )
+            } else {
+                // still ordering: what the bill would be now (approved orders, no discount)
+                val rates = Bills.ratesFrom(settings)
+                val draft = sid?.let { Bills.draftBill(ctx.db, it, rates, null) }
+                val breakdown = draft?.breakdown ?: BillCalc.calculate(0, null, "dine_in", Bills.ratesSettings(rates))
+                obj(
+                    "status" to if (draft != null && draft.orders.isNotEmpty()) "running" else "empty",
+                    "bill_no" to null,
+                    "lines" to (draft?.lines ?: emptyList<Any>()),
+                    "breakdown" to breakdown,
+                    "paid" to 0L,
+                    "balance" to breakdown["total"],
+                    "currency" to settings["currency"],
+                    "orders" to (draft?.orders?.size ?: 0),
+                )
+            }
+        },
+
         "publicCallCreate" to { a ->
             val ctx = a.ctx
             val cust = a.requireCustomer()
@@ -137,6 +181,9 @@ object PublicRoutes {
                 return obj("order" to Orders.toPublicOrder(Orders.toOrders(ctx.db, listOf(existing))[0]), "session_id" to sid, "session_token" to token, "expires_at" to exp)
             }
         }
+
+        // trial / license over: new orders stop (bills and payments keep working)
+        License.assertCanOrder(ctx)
 
         // rate limit: one order per session every 20 s (spec Section 11)
         val sessionForLimit = cust.session?.strOrNull("id") ?: table.strOrNull("current_session_id")

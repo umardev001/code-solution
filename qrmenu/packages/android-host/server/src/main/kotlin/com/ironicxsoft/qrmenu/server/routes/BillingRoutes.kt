@@ -122,7 +122,7 @@ object BillingRoutes {
         Emit.bill(ctx, billId)
         if (s != null) {
             Emit.session(ctx, s.str("id"))
-            Emit.table(ctx, s.str("table_id"))
+            Emit.table(ctx, s.strOrNull("table_id"))
         }
     }
 
@@ -304,7 +304,10 @@ object BillingRoutes {
             val ctx = a.ctx
             val staff = a.requireStaff()
             val cur = Misc.currentBusinessDay(ctx.db) ?: throw ApiError("CONFLICT", "No business day is open")
-            val open = ctx.db.all("SELECT t.label FROM table_sessions s JOIN tables t ON t.id = s.table_id WHERE s.status <> 'closed' ORDER BY t.sort, t.label")
+            val open = ctx.db.all(
+                """SELECT t.label, s.kind, (SELECT MIN(day_no) FROM orders o WHERE o.session_id = s.id) ticket
+                     FROM table_sessions s LEFT JOIN tables t ON t.id = s.table_id WHERE s.status <> 'closed' ORDER BY t.sort, t.label, s.opened_at""",
+            ).map { r -> obj("label" to (r.strOrNull("label") ?: "${if (r["kind"] == "delivery") "Delivery" else "Takeaway"} #${r["ticket"] ?: "?"}")) }
             if (open.isNotEmpty()) {
                 val labels = open.map { it.str("label") }
                 throw ApiError("OPEN_TABLES", "Tables still open: ${labels.joinToString(", ")}. Take payment or close them first.", obj("tables" to labels))
@@ -331,6 +334,9 @@ object BillingRoutes {
         // ---------------- reports ----------------
         "reportSummary" to { a -> reportSummary(a) },
         "reportItems" to { a -> reportItems(a) },
+        "reportHourly" to { a -> reportHourly(a) },
+        "reportStaff" to { a -> reportStaff(a) },
+        "reportCancellations" to { a -> reportCancellations(a) },
     )
 
     private fun billCreate(a: HandlerArgs): Any {
@@ -506,6 +512,195 @@ object BillingRoutes {
         rows.add(listOf("Day opened", "Day closed", "Bills", "Net sales (Rs)"))
         for (d in days) rows.add(listOf(isoMinute(d.longOrNull("opened_at"), off), isoMinute(d.longOrNull("closed_at"), off), d["bills"], csvRupees(d.long("total"))))
         return sendCsv(a.reply, "sales-summary", rows)
+    }
+
+    // ---------------- Phase 5 reports ----------------
+    private val ROLE_RANK = mapOf("owner" to 0, "manager" to 1, "cashier" to 2, "waiter" to 3, "kitchen" to 4)
+    private fun pad2(n: Int) = n.toString().padStart(2, '0')
+    private fun hourOf(ms: Long): Int = java.time.Instant.ofEpochMilli(ms).atZone(ZoneId.systemDefault()).hour
+
+    /** cancelled / rejected orders and items, void bills and discounts of these days, oldest first */
+    private fun cancelRows(ctx: Ctx, ids: List<String>): List<MutableMap<String, Any?>> {
+        val inDays = inList(ids)
+        val args = ids.toTypedArray()
+        val userNames = ctx.db.all("SELECT id, name FROM users").associate { it.str("id") to it.str("name") }
+        val labels = ctx.db.all("SELECT id, label FROM tables").associate { it.str("id") to it.str("label") }
+        fun by(id: String?) = arrayOf<Pair<String, Any?>>("by_id" to id, "by_name" to id?.let { userNames[it] })
+        val out = ArrayList<MutableMap<String, Any?>>()
+        for (o in ctx.db.all(
+            """SELECT o.id, o.day_no, o.table_id, o.status, o.updated_at, o.cancel_reason, o.cancelled_by,
+                      COALESCE((SELECT SUM(line_total) FROM order_items i WHERE i.order_id = o.id AND i.cancelled = 0), 0) amount,
+                      (SELECT COUNT(*) FROM order_items i WHERE i.order_id = o.id AND i.cancelled = 0) left_items
+                 FROM orders o WHERE o.business_day_id IN $inDays AND o.status IN ('cancelled','rejected')""",
+            *args,
+        )) {
+            // an order whose last item was cancelled on its own is already listed item by item
+            if (o["status"] == "cancelled" && o.long("left_items") == 0L) continue
+            out.add(
+                obj(
+                    "at" to o["updated_at"], "kind" to if (o["status"] == "rejected") "order_reject" else "order_cancel", "ref" to "Order #${o["day_no"]}",
+                    "table_label" to o.strOrNull("table_id")?.let { labels[it] }, "item" to null, "amount" to o.long("amount"), "reason" to o["cancel_reason"],
+                    *by(o.strOrNull("cancelled_by")),
+                ),
+            )
+        }
+        for (i in ctx.db.all(
+            """SELECT i.name_snapshot, i.qty, i.line_total, i.cancel_reason, i.cancelled_by, i.cancelled_at, o.day_no, o.table_id, o.updated_at
+                 FROM order_items i JOIN orders o ON o.id = i.order_id
+                WHERE o.business_day_id IN $inDays AND i.cancelled = 1""",
+            *args,
+        )) {
+            out.add(
+                obj(
+                    "at" to (i["cancelled_at"] ?: i["updated_at"]), "kind" to "item_cancel", "ref" to "Order #${i["day_no"]}",
+                    "table_label" to i.strOrNull("table_id")?.let { labels[it] }, "item" to "${i["qty"]} x ${i["name_snapshot"]}",
+                    "amount" to i.long("line_total"), "reason" to i["cancel_reason"], *by(i.strOrNull("cancelled_by")),
+                ),
+            )
+        }
+        for (b in ctx.db.all(
+            "SELECT bill_no, table_id, status, total, updated_at, created_at, void_reason, voided_by, discount_amount, discount_reason, discount_by FROM bills WHERE business_day_id IN $inDays",
+            *args,
+        )) {
+            val table = b.strOrNull("table_id")?.let { labels[it] }
+            if (b["status"] == "void") {
+                out.add(
+                    obj(
+                        "at" to b["updated_at"], "kind" to "bill_void", "ref" to "Bill #${b["bill_no"]}", "table_label" to table, "item" to null,
+                        "amount" to b.long("total"), "reason" to b["void_reason"], *by(b.strOrNull("voided_by")),
+                    ),
+                )
+            } else if (b.long("discount_amount") > 0) {
+                out.add(
+                    obj(
+                        "at" to b["created_at"], "kind" to "discount", "ref" to "Bill #${b["bill_no"]}", "table_label" to table, "item" to null,
+                        "amount" to b.long("discount_amount"), "reason" to b["discount_reason"], *by(b.strOrNull("discount_by")),
+                    ),
+                )
+            }
+        }
+        return out.sortedBy { it["at"] as Long }.toMutableList()
+    }
+
+    private fun reportHourly(a: HandlerArgs): Any? {
+        val ctx = a.ctx
+        val range = resolveRange(ctx, a)
+        val ids = range.dayIds
+        val orders = LongArray(24)
+        val items = LongArray(24)
+        val bills = LongArray(24)
+        val sales = LongArray(24)
+        if (ids.isNotEmpty()) {
+            for (o in ctx.db.all(
+                """SELECT o.created_at, COALESCE((SELECT SUM(qty) FROM order_items i WHERE i.order_id = o.id AND i.cancelled = 0), 0) items
+                     FROM orders o WHERE o.business_day_id IN ${inList(ids)} AND o.status NOT IN ('rejected','cancelled')""",
+                *ids.toTypedArray(),
+            )) {
+                val h = hourOf(o.long("created_at"))
+                orders[h]++
+                items[h] += o.long("items")
+            }
+            for (b in ctx.db.all("SELECT paid_at, total FROM bills WHERE status = 'paid' AND business_day_id IN ${inList(ids)}", *ids.toTypedArray())) {
+                val h = hourOf(b.long("paid_at"))
+                bills[h]++
+                sales[h] += b.long("total")
+            }
+        }
+        var busiest: Int? = null
+        for (h in 0 until 24) if (orders[h] > 0 && (busiest == null || orders[h] > orders[busiest])) busiest = h
+        val hours = (0 until 24).map { h -> obj("hour" to h.toLong(), "orders" to orders[h], "items" to items[h], "bills" to bills[h], "sales" to sales[h]) }
+        if (a.query["format"] != "csv") return obj("range" to rangeDto(range, ctx), "hours" to hours, "busiest_hour" to busiest?.toLong())
+        val rows = ArrayList<List<Any?>>()
+        rows.add(listOf("Hour", "Orders", "Items", "Bills paid", "Sales (Rs)"))
+        for (h in 0 until 24) rows.add(listOf("${pad2(h)}:00-${pad2(h)}:59", orders[h], items[h], bills[h], csvRupees(sales[h])))
+        rows.add(listOf("TOTAL", orders.sum(), items.sum(), bills.sum(), csvRupees(sales.sum())))
+        return sendCsv(a.reply, "hourly-sales", rows)
+    }
+
+    private fun reportStaff(a: HandlerArgs): Any? {
+        val ctx = a.ctx
+        val range = resolveRange(ctx, a)
+        val ids = range.dayIds
+        val users = ctx.db.all("SELECT id, name, role FROM users").associateBy { it.str("id") }
+        val rows = LinkedHashMap<String, MutableMap<String, Any?>>()
+        fun row(id: String): MutableMap<String, Any?> = rows.getOrPut(id) {
+            val u = users[id]
+            obj(
+                "user_id" to id, "name" to (u?.strOrNull("name") ?: "Unknown"), "role" to u?.strOrNull("role"),
+                "orders" to 0L, "order_amount" to 0L, "approved" to 0L, "served" to 0L, "bills" to 0L, "payments" to 0L, "payments_amount" to 0L,
+                "discounts" to 0L, "discount_amount" to 0L, "cancellations" to 0L, "cancelled_amount" to 0L,
+            )
+        }
+        fun MutableMap<String, Any?>.inc(k: String, by: Long) { this[k] = (this[k] as Long) + by }
+        if (ids.isNotEmpty()) {
+            val inDays = inList(ids)
+            val args = ids.toTypedArray()
+            val lineSum = "COALESCE((SELECT SUM(line_total) FROM order_items i WHERE i.order_id = o.id AND i.cancelled = 0), 0)"
+            for (o in ctx.db.all("SELECT o.created_by, $lineSum amount FROM orders o WHERE o.business_day_id IN $inDays AND o.created_by IS NOT NULL AND o.status NOT IN ('rejected','cancelled')", *args)) {
+                row(o.str("created_by")).apply { inc("orders", 1); inc("order_amount", o.long("amount")) }
+            }
+            for (o in ctx.db.all("SELECT accepted_by u, COUNT(*) n FROM orders WHERE business_day_id IN $inDays AND accepted_by IS NOT NULL GROUP BY accepted_by", *args)) row(o.str("u")).inc("approved", o.long("n"))
+            for (o in ctx.db.all("SELECT served_by u, COUNT(*) n FROM orders WHERE business_day_id IN $inDays AND served_by IS NOT NULL GROUP BY served_by", *args)) row(o.str("u")).inc("served", o.long("n"))
+            for (b in ctx.db.all("SELECT created_by u, COUNT(*) n FROM bills WHERE business_day_id IN $inDays AND status <> 'void' AND created_by IS NOT NULL GROUP BY created_by", *args)) row(b.str("u")).inc("bills", b.long("n"))
+            for (p in ctx.db.all(
+                "SELECT p.received_by u, COUNT(*) n, SUM(p.amount) amount FROM payments p JOIN bills b ON b.id = p.bill_id WHERE b.business_day_id IN $inDays AND p.received_by IS NOT NULL GROUP BY p.received_by",
+                *args,
+            )) row(p.str("u")).apply { inc("payments", p.long("n")); inc("payments_amount", p.long("amount")) }
+            for (d in ctx.db.all(
+                "SELECT discount_by u, COUNT(*) n, SUM(discount_amount) amount FROM bills WHERE business_day_id IN $inDays AND status <> 'void' AND discount_amount > 0 AND discount_by IS NOT NULL GROUP BY discount_by",
+                *args,
+            )) row(d.str("u")).apply { inc("discounts", d.long("n")); inc("discount_amount", d.long("amount")) }
+            for (c in cancelRows(ctx, ids)) {
+                val byId = c["by_id"] as String? ?: continue
+                if (c["kind"] != "order_cancel" && c["kind"] != "item_cancel") continue
+                row(byId).apply { inc("cancellations", 1); inc("cancelled_amount", c["amount"] as Long) }
+            }
+        }
+        val list = rows.values.sortedWith(
+            compareBy<MutableMap<String, Any?>> { ROLE_RANK[(it["role"] as String?) ?: "kitchen"] ?: 9 }.thenComparator { x, y -> (x["name"] as String).compareTo(y["name"] as String, ignoreCase = true) },
+        )
+        if (a.query["format"] != "csv") return obj("range" to rangeDto(range, ctx), "staff" to list)
+        val out = ArrayList<List<Any?>>()
+        out.add(listOf("Name", "Role", "Orders taken", "Order amount (Rs)", "QR orders approved", "Orders served", "Bills made", "Payments", "Payments (Rs)", "Discounts", "Discount (Rs)", "Cancellations", "Cancelled (Rs)"))
+        for (r in list) {
+            out.add(
+                listOf(
+                    r["name"], r["role"] ?: "", r["orders"], csvRupees(r["order_amount"] as Long), r["approved"], r["served"], r["bills"], r["payments"],
+                    csvRupees(r["payments_amount"] as Long), r["discounts"], csvRupees(r["discount_amount"] as Long), r["cancellations"], csvRupees(r["cancelled_amount"] as Long),
+                ),
+            )
+        }
+        return sendCsv(a.reply, "staff-report", out)
+    }
+
+    private fun reportCancellations(a: HandlerArgs): Any? {
+        val ctx = a.ctx
+        val range = resolveRange(ctx, a)
+        val rows = if (range.dayIds.isNotEmpty()) cancelRows(ctx, range.dayIds) else emptyList()
+        val kinds = listOf("order_cancel", "item_cancel", "order_reject", "bill_void", "discount")
+        val totals = kinds.map { k ->
+            val of = rows.filter { it["kind"] == k }
+            obj("kind" to k, "count" to of.size.toLong(), "amount" to of.sumOf { it["amount"] as Long })
+        }
+        val dto = rangeDto(range, ctx)
+        if (a.query["format"] != "csv") return obj("range" to dto, "rows" to rows, "totals" to totals)
+        val off = (dto["utc_offset_minutes"] as Number).toLong()
+        val fmt = java.time.format.DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm").withZone(java.time.ZoneOffset.UTC)
+        val label = mapOf("order_cancel" to "Order cancelled", "item_cancel" to "Item cancelled", "order_reject" to "Order rejected", "bill_void" to "Bill void", "discount" to "Discount")
+        val out = ArrayList<List<Any?>>()
+        out.add(listOf("Time", "Type", "Ref", "Table", "Item", "Amount (Rs)", "Reason", "By"))
+        for (r in rows) {
+            out.add(
+                listOf(
+                    fmt.format(java.time.Instant.ofEpochMilli((r["at"] as Long) + off * 60_000)), label[r["kind"]], r["ref"], r["table_label"] ?: "", r["item"] ?: "",
+                    csvRupees(r["amount"] as Long), r["reason"] ?: "", r["by_name"] ?: "",
+                ),
+            )
+        }
+        out.add(emptyList())
+        out.add(listOf("Type", "Count", "Amount (Rs)"))
+        for (t in totals) out.add(listOf(label[t["kind"]], t["count"], csvRupees(t["amount"] as Long)))
+        return sendCsv(a.reply, "cancellations-discounts", out)
     }
 
     private fun reportItems(a: HandlerArgs): Any? {

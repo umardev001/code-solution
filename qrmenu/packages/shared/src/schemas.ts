@@ -67,6 +67,11 @@ export const ERROR_CODES = [
   'BACKUP_TOO_NEW',
   'BACKUP_FOLDER',
   'SETUP_DONE',
+  'TABLE_OCCUPIED',
+  'BILL_EXISTS',
+  'LICENSE_INVALID',
+  'LICENSE_EXPIRED',
+  'LICENSE_LIMIT',
   'INTERNAL',
 ] as const;
 export const ErrorCodeSchema = z.enum(ERROR_CODES);
@@ -109,6 +114,11 @@ export const ERROR_HTTP_STATUS: Record<ErrorCode, number> = {
   BACKUP_TOO_NEW: 409,
   BACKUP_FOLDER: 400,
   SETUP_DONE: 409,
+  TABLE_OCCUPIED: 409,
+  BILL_EXISTS: 409,
+  LICENSE_INVALID: 400,
+  LICENSE_EXPIRED: 402,
+  LICENSE_LIMIT: 403,
   INTERNAL: 500,
 };
 
@@ -178,6 +188,8 @@ export const CategorySchema = z.object({
   sort: z.number().int(),
   active: z.boolean(),
   printer_id: Id.nullable(),
+  /** kitchen station (Grill, Pizza, Drinks); "" = none. Kitchen screens can show one station. */
+  station: z.string(),
 });
 export type Category = z.infer<typeof CategorySchema>;
 
@@ -251,13 +263,21 @@ export type PublicMenu = z.infer<typeof PublicMenuSchema>;
 
 export const SessionSchema = z.object({
   id: Id,
-  table_id: Id,
+  /** null for a takeaway / delivery ticket made at the counter (Phase 5) */
+  table_id: Id.nullable(),
   opened_at: EpochMs,
   closed_at: EpochMs.nullable(),
   status: SessionStatusSchema,
   session_code: z.string(),
   guests: z.number().int().nullable(),
   waiter_id: Id.nullable(),
+  /** dine_in = a table; takeaway / delivery = a counter ticket */
+  kind: OrderTypeSchema,
+  customer_name: z.string(),
+  customer_phone: z.string(),
+  customer_address: z.string(),
+  /** set when this table was merged into another table's session */
+  merged_into: Id.nullable(),
 });
 export type Session = z.infer<typeof SessionSchema>;
 
@@ -300,6 +320,10 @@ export const OrderItemSchema = z.object({
   line_total: Paisa,
   cancelled: z.boolean(),
   cancel_reason: z.string().nullable(),
+  /** kitchen station of the item's category when it was ordered ("" = none) */
+  station: z.string(),
+  /** kitchen ticked this item as ready (item-level KDS) */
+  ready_at: EpochMs.nullable(),
 });
 export type OrderItem = z.infer<typeof OrderItemSchema>;
 
@@ -326,6 +350,8 @@ export const OrderSchema = z.object({
   updated_at: EpochMs,
   cancel_reason: z.string().nullable(),
   cancelled_by: Id.nullable(),
+  /** takeaway / delivery: the customer's name from the counter ticket */
+  customer_name: z.string().nullable(),
   items: z.array(OrderItemSchema),
   total: Paisa,
 });
@@ -474,15 +500,30 @@ export const OrdersQuerySchema = z.object({
   since: z.coerce.number().int().min(0).optional(),
   session_id: Id.optional(),
   table_id: Id.optional(),
+  /** only orders with at least one item of this kitchen station */
+  station: z.string().trim().min(1).max(30).optional(),
   limit: z.coerce.number().int().min(1).max(500).optional(),
 });
 export const OrdersResponseSchema = z.object({ orders: z.array(OrderSchema), server_time: EpochMs });
 export const OrderResponseSchema = z.object({ order: OrderSchema });
 
+/** takeaway / delivery customer (delivery needs phone and address) */
+export const CustomerInfoSchema = z
+  .object({
+    name: text(80).optional(),
+    phone: z.string().trim().regex(/^[0-9+\- ]{0,20}$/, 'phone: digits only').optional(),
+    address: text(300).optional(),
+  })
+  .strict();
+export type CustomerInfo = z.infer<typeof CustomerInfoSchema>;
+
 export const StaffOrderBodySchema = z
   .object({
     table_id: Id.nullable().optional(),
     type: OrderTypeSchema.optional(),
+    /** add to an open takeaway / delivery ticket instead of opening a new one */
+    session_id: Id.optional(),
+    customer: CustomerInfoSchema.optional(),
     items: z.array(OrderLineInputSchema.strict()).min(1).max(100),
     note: text(300).optional(),
     client_order_id: z.string().trim().min(8).max(64).optional(),
@@ -493,7 +534,7 @@ export type StaffOrderBody = z.infer<typeof StaffOrderBodySchema>;
 export const ReasonBodySchema = z.object({ reason: z.string().trim().min(2).max(200) }).strict();
 export const OrderStatusBodySchema = z.object({ status: z.enum(['preparing', 'ready', 'served']) }).strict();
 
-export const SessionCloseResponseSchema = z.object({ session: SessionSchema, table: TableSchema });
+export const SessionCloseResponseSchema = z.object({ session: SessionSchema, table: TableSchema.nullable() });
 
 export const CallsQuerySchema = z.object({ status: z.enum(['open', 'all']).optional() });
 export const CallsResponseSchema = z.object({ calls: z.array(CallSchema) });
@@ -508,6 +549,7 @@ export const CategoryCreateSchema = z
     sort: z.number().int().optional(),
     active: z.boolean().optional(),
     printer_id: Id.nullable().optional(),
+    station: text(30).optional(),
   })
   .strict();
 export const CategoryUpdateSchema = CategoryCreateSchema.partial().strict();
@@ -592,6 +634,70 @@ export const UserResponseSchema = z.object({ user: UserSchema });
 export const SettingsResponseSchema = z.object({ settings: SettingsSchema });
 
 /** The server phone of the Android host (Version A): battery and network, for the staff-screen warnings (spec Section 8). */
+// ---------- licensing + trial (Phase 5, spec "Selling") ----------
+/** lite = Version A (Android phone server), pro = Version B (PC server). A pro license also runs on a phone. */
+export const LicenseEditionSchema = z.enum(['lite', 'pro']);
+export type LicenseEdition = z.infer<typeof LicenseEditionSchema>;
+export const LicenseStateSchema = z.enum(['trial', 'active', 'trial_expired', 'expired']);
+export type LicenseState = z.infer<typeof LicenseStateSchema>;
+/** days of the free trial (all features) */
+export const TRIAL_DAYS = 14;
+/** a license key: "QRM1." + base64url(payload JSON) + "." + base64url(Ed25519 signature of the payload bytes) */
+export const LICENSE_KEY_PREFIX = 'QRM1.';
+/** what the license tool signs */
+export const LicensePayloadSchema = z
+  .object({
+    v: z.literal(1),
+    /** random id of this license (for support) */
+    id: z.string().min(4).max(40),
+    /** device code the customer sent on WhatsApp */
+    device: z.string().regex(/^QRM-[A-Z2-7]{4}-[A-Z2-7]{4}-[A-Z2-7]{4}$/),
+    edition: LicenseEditionSchema,
+    /** most tables allowed; 0 = no limit */
+    tables: z.number().int().min(0).max(10000),
+    /** last day the license works (YYYY-MM-DD, UTC); null = lifetime */
+    expires: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable(),
+    /** feature flags, so later editions can sell features separately */
+    features: z.array(z.string().max(40)).max(50),
+    customer: z.string().max(120),
+    issued: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+  })
+  .strict();
+export type LicensePayload = z.infer<typeof LicensePayloadSchema>;
+
+/** Short license state every staff screen may read (banner: trial days left / expired). */
+export const LicenseStatusSchema = z.object({
+  status: LicenseStateSchema,
+  /** false when the trial or the license is over: new orders stop, bills / payments / backups / reports keep working */
+  can_order: z.boolean(),
+  edition: LicenseEditionSchema.nullable(),
+  /** whole days left (trial or license); null = lifetime license */
+  days_left: z.number().int().nullable(),
+  trial_ends_at: EpochMs.nullable(),
+  expires_at: EpochMs.nullable(),
+  /** most tables; null = no limit */
+  tables_limit: z.number().int().nullable(),
+  customer: z.string().nullable(),
+});
+export type LicenseStatus = z.infer<typeof LicenseStatusSchema>;
+
+export const AdminLicenseResponseSchema = LicenseStatusSchema.extend({
+  /** send this to IronicXsoft to get a license key */
+  device_code: z.string(),
+  license_id: z.string().nullable(),
+  features: z.array(z.string()),
+  tables_used: z.number().int(),
+  /** false when this build has no public key yet (only the trial works) */
+  key_configured: z.boolean(),
+  platform: z.enum(['pc', 'android']),
+  accepted_editions: z.array(LicenseEditionSchema),
+  activated_at: EpochMs.nullable(),
+});
+export type AdminLicense = z.infer<typeof AdminLicenseResponseSchema>;
+export const LicenseActivateBodySchema = z.object({ key: z.string().trim().min(20).max(4000) }).strict();
+/** test only: trust this Ed25519 public key (base64 of the 32 raw bytes) as well */
+export const TestLicenseKeyBodySchema = z.object({ public_key: z.string().min(40).max(64) }).strict();
+
 export const HostStatusSchema = z.object({
   platform: z.string(),
   /** 0-100, null when unknown */
@@ -617,7 +723,7 @@ export const SystemInfoResponseSchema = z.object({
   data_dir: z.string(),
   uptime_s: z.number().int(),
   server_time: EpochMs,
-  license: z.object({ status: z.string(), edition: z.string() }),
+  license: LicenseStatusSchema,
   devices: z.array(DeviceSchema),
   ws_clients: z.number().int(),
   /** only on the Android host */
@@ -1170,3 +1276,154 @@ export const SetupBodySchema = z
   .strict();
 export type SetupBody = z.infer<typeof SetupBodySchema>;
 export const SetupResponseSchema = LoginResponseSchema.extend({ tables_created: z.number().int() });
+
+// =====================================================================
+// Phase 5: table transfer / merge, takeaway / delivery, item-level KDS,
+// stations, running bill, more reports, audit log
+// =====================================================================
+
+// ---------- table transfer / merge ----------
+export const TableTransferBodySchema = z.object({ to_table_id: Id }).strict();
+export const TableMergeBodySchema = z.object({ into_table_id: Id }).strict();
+export const TableMoveResponseSchema = z.object({
+  /** the session now running on the target table */
+  session: SessionSchema,
+  from_table: TableSchema,
+  to_table: TableSchema,
+  /** orders that moved */
+  moved_orders: z.number().int(),
+});
+export type TableMoveResponse = z.infer<typeof TableMoveResponseSchema>;
+
+// ---------- takeaway / delivery tickets ----------
+export const SessionsQuerySchema = z.object({
+  /** counter = takeaway + delivery (default) */
+  kind: z.enum(['counter', 'takeaway', 'delivery', 'dine_in', 'all']).optional(),
+  /** open (default) = not closed yet; today = also closed today */
+  status: z.enum(['open', 'today']).optional(),
+});
+export const SessionBillSummarySchema = z.object({ id: Id, bill_no: z.number().int(), total: Paisa, status: BillStatusSchema, paid: Paisa, balance: Paisa });
+export const SessionSummarySchema = SessionSchema.extend({
+  table_label: z.string().nullable(),
+  /** order number (day_no) of the first order: the token number for takeaway */
+  ticket_no: z.number().int().nullable(),
+  orders: z.number().int(),
+  /** orders still in the kitchen (new / preparing) */
+  active_orders: z.number().int(),
+  /** orders ready and not handed over yet */
+  ready_orders: z.number().int(),
+  /** value of the ordered food (before discount / tax) */
+  amount: Paisa,
+  bill: SessionBillSummarySchema.nullable(),
+});
+export type SessionSummary = z.infer<typeof SessionSummarySchema>;
+export const SessionsResponseSchema = z.object({ sessions: z.array(SessionSummarySchema) });
+
+// ---------- item-level KDS, stations ----------
+export const OrderItemReadyBodySchema = z.object({ ready: z.boolean() }).strict();
+export const StationsResponseSchema = z.object({ stations: z.array(z.string()) });
+
+// ---------- customer's running bill (GET /public/bill) ----------
+export const PublicBillResponseSchema = z.object({
+  /** running = still ordering; printed = bill made, waiting for payment; paid */
+  status: z.enum(['empty', 'running', 'printed', 'paid']),
+  bill_no: z.number().int().nullable(),
+  lines: z.array(BillLineSchema),
+  breakdown: BillBreakdownSchema,
+  paid: Paisa,
+  balance: Paisa,
+  currency: z.string(),
+  /** orders not ready yet are already on the bill */
+  orders: z.number().int(),
+});
+export type PublicBill = z.infer<typeof PublicBillResponseSchema>;
+
+// ---------- more reports ----------
+export const HourlyReportSchema = z.object({
+  range: ReportRangeSchema,
+  /** 24 rows, hour 0-23 in the server's time zone */
+  hours: z.array(
+    z.object({
+      hour: z.number().int().min(0).max(23),
+      orders: z.number().int(),
+      items: z.number().int(),
+      /** paid bills by the hour they were paid */
+      bills: z.number().int(),
+      sales: Paisa,
+    }),
+  ),
+  busiest_hour: z.number().int().nullable(),
+});
+export type HourlyReport = z.infer<typeof HourlyReportSchema>;
+
+export const StaffReportSchema = z.object({
+  range: ReportRangeSchema,
+  staff: z.array(
+    z.object({
+      user_id: Id.nullable(),
+      name: z.string(),
+      role: RoleSchema.nullable(),
+      /** orders taken by hand (waiter / counter) */
+      orders: z.number().int(),
+      order_amount: Paisa,
+      /** QR orders this waiter approved */
+      approved: z.number().int(),
+      /** orders marked served */
+      served: z.number().int(),
+      bills: z.number().int(),
+      payments: z.number().int(),
+      payments_amount: Paisa,
+      discounts: z.number().int(),
+      discount_amount: Paisa,
+      cancellations: z.number().int(),
+      cancelled_amount: Paisa,
+    }),
+  ),
+});
+export type StaffReport = z.infer<typeof StaffReportSchema>;
+
+export const CancelKindSchema = z.enum(['order_cancel', 'item_cancel', 'order_reject', 'bill_void', 'discount']);
+export const CancellationsReportSchema = z.object({
+  range: ReportRangeSchema,
+  rows: z.array(
+    z.object({
+      at: EpochMs,
+      kind: CancelKindSchema,
+      /** "Order #12", "Bill #104" */
+      ref: z.string(),
+      table_label: z.string().nullable(),
+      item: z.string().nullable(),
+      amount: Paisa,
+      reason: z.string().nullable(),
+      by_id: Id.nullable(),
+      by_name: z.string().nullable(),
+    }),
+  ),
+  totals: z.array(z.object({ kind: CancelKindSchema, count: z.number().int(), amount: Paisa })),
+});
+export type CancellationsReport = z.infer<typeof CancellationsReportSchema>;
+
+// ---------- audit log viewer ----------
+export const AuditQuerySchema = z.object({
+  from: isoDate.optional(),
+  to: isoDate.optional(),
+  user_id: Id.optional(),
+  /** exact action ("order.cancel") or a group ("order.") */
+  action: z.string().trim().regex(/^[a-z_]+\.?[a-z_]*$/).max(40).optional(),
+  /** next page: entries older than this id */
+  before: Id.optional(),
+  limit: z.coerce.number().int().min(1).max(500).optional(),
+});
+export const AuditEntrySchema = z.object({
+  id: Id,
+  at: EpochMs,
+  user_id: Id.nullable(),
+  user_name: z.string().nullable(),
+  user_role: RoleSchema.nullable(),
+  action: z.string(),
+  entity: z.string(),
+  entity_id: z.string().nullable(),
+  details: z.record(z.string(), z.unknown()),
+});
+export type AuditEntry = z.infer<typeof AuditEntrySchema>;
+export const AuditResponseSchema = z.object({ entries: z.array(AuditEntrySchema), next_before: Id.nullable() });

@@ -17,10 +17,12 @@ import { BillsTab } from './BillsTab';
 import { DayTab } from './DayTab';
 import { PrinterAlerts, useMedia } from './parts';
 import { QueueTab } from './QueueTab';
+import { TicketsTab } from './TicketsTab';
 
-type Tab = 'tables' | 'bills' | 'queue' | 'day';
+type Tab = 'tables' | 'tickets' | 'bills' | 'queue' | 'day';
 const TABS: { id: Tab; key: TKey; icon: string }[] = [
   { id: 'tables', key: 'cashier.tables', icon: 'grid' },
+  { id: 'tickets', key: 'ticket.tab', icon: 'cart' },
   { id: 'bills', key: 'cashier.bills', icon: 'receipt' },
   { id: 'queue', key: 'cashier.queue', icon: 'print' },
   { id: 'day', key: 'cashier.day', icon: 'chart' },
@@ -90,7 +92,7 @@ export function CashierScreen() {
   const tables = useMemo(() => [...feed.tables].sort((a, b) => a.sort - b.sort || a.label.localeCompare(b.label, undefined, { numeric: true })), [feed.tables]);
   const selected = tables.find((x) => x.id === selectedId) ?? null;
 
-  const panel = selected && <BillPanel table={selected} billAsked={billAsked.has(selected.id)} tick={tick} toast={show} onDone={() => setSelectedId(null)} />;
+  const panel = selected && <BillPanel sid={selected.current_session_id} title={`${t('common.table')} ${selected.label}`} billAsked={billAsked.has(selected.id)} tick={tick} toast={show} onDone={() => setSelectedId(null)} />;
 
   return (
     <StaffShell
@@ -119,6 +121,7 @@ export function CashierScreen() {
             {wide && <div className="lg:sticky lg:top-20 lg:self-start">{panel ?? <Card className="p-10 text-center text-stone-500">{t('cashier.pickTable')}</Card>}</div>}
           </div>
         )}
+        {tab === 'tickets' && <TicketsTab tick={tick} toast={show} wide={wide} />}
         {tab === 'bills' && <BillsTab tick={tick} toast={show} />}
         {tab === 'queue' && <QueueTab tick={tick} toast={show} onPrinters={setPrinters} onRetry={retry} />}
         {tab === 'day' && <DayTab tick={tick} toast={show} />}

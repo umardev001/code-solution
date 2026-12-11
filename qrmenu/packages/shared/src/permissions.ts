@@ -30,6 +30,7 @@ export const PERMISSIONS = [
   'settings.manage', //        Settings
   'backup.manage', //          Backup/restore, license
   'system.info', //            System info (IP, devices)
+  'audit.view', //             Audit log: kis ne kya cancel/discount/delete kiya
 ] as const;
 export type Permission = (typeof PERMISSIONS)[number];
 
@@ -64,6 +65,7 @@ export const PERMISSION_MATRIX: Record<Permission, readonly Role[]> = {
   'settings.manage': OWNER,
   'backup.manage': OWNER,
   'system.info': OWNER,
+  'audit.view': MANAGER_PLUS,
 };
 
 export function can(role: Role | null | undefined, permission: Permission): boolean {

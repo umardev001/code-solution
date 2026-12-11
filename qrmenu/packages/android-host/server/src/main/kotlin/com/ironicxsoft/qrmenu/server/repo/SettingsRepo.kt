@@ -104,7 +104,7 @@ object MenuRepo {
     fun toCategory(r: Row, lang: String = "en") = obj(
         "id" to r["id"], "name_en" to r["name_en"], "name_ur" to r["name_ur"],
         "name" to Rules.pickLang(r.str("name_en"), r.strOrNull("name_ur"), lang),
-        "sort" to r["sort"], "active" to r.bool("active"), "printer_id" to r["printer_id"],
+        "sort" to r["sort"], "active" to r.bool("active"), "printer_id" to r["printer_id"], "station" to (r["station"] ?: ""),
     )
 
     fun toVariant(r: Row, lang: String = "en") = obj(

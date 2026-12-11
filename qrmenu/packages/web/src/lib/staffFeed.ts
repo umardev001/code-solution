@@ -112,7 +112,9 @@ export function useStaffFeed(opts: StaffFeedOptions): StaffFeed {
   return { live, orders, tables, calls, loading, reload, upsertOrder, setTables, setCalls };
 }
 
-/** "Takeaway" or the table label. */
-export function orderPlace(o: Order, t: (k: 'common.table' | 'kitchen.takeaway') => string): string {
-  return o.table_label ? `${t('common.table')} ${o.table_label}` : t('kitchen.takeaway');
+/** "Table 5", "Takeaway" or "Delivery" (with the customer's name when the counter typed one). */
+export function orderPlace(o: Order, t: (k: 'common.table' | 'kitchen.takeaway' | 'ticket.delivery') => string): string {
+  if (o.table_label) return `${t('common.table')} ${o.table_label}`;
+  const kind = o.type === 'delivery' ? t('ticket.delivery') : t('kitchen.takeaway');
+  return o.customer_name ? `${kind} · ${o.customer_name}` : kind;
 }

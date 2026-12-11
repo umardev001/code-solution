@@ -16,6 +16,7 @@ import android.graphics.Paint
 import android.graphics.Typeface
 import android.media.ExifInterface
 import android.os.Build
+import android.provider.Settings
 import android.text.Layout
 import android.text.SpannableStringBuilder
 import android.text.Spanned
@@ -47,6 +48,14 @@ import com.ironicxsoft.qrmenu.server.Bitmap as SlipBitmap
  */
 class AndroidPlatform(private val context: Context) : Platform {
     override val name = "android"
+
+    /**
+     * License device code source. ANDROID_ID stays the same for this app on this phone (it changes
+     * only after a factory reset), so a license key keeps working across app updates.
+     */
+    @SuppressLint("HardwareIds")
+    override fun deviceId(): String? =
+        Settings.Secure.getString(context.contentResolver, Settings.Secure.ANDROID_ID)?.takeIf { it.isNotBlank() }?.let { "android:$it" }
 
     private fun font(file: String, fallback: Typeface): Typeface = try {
         Typeface.createFromAsset(context.assets, "fonts/$file")

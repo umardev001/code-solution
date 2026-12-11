@@ -95,6 +95,18 @@ export class Hub {
     }
   }
 
+  /** Table merged: customer phones of the old session now listen on the session it was merged into. */
+  moveSession(fromSessionId: string, toSessionId: string): number {
+    let n = 0;
+    for (const c of this.clients) {
+      if (c.kind !== 'customer' || c.sessionId !== fromSessionId) continue;
+      c.sessionId = toSessionId;
+      c.channels = Hub.channelsFor('customer', null, toSessionId);
+      n++;
+    }
+    return n;
+  }
+
   onlineDeviceIds(): Set<string> {
     const s = new Set<string>();
     for (const c of this.clients) if (c.deviceId) s.add(c.deviceId);

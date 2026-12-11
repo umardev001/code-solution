@@ -1,6 +1,8 @@
 /** Customer endpoints: menu, join table session, place order, my orders, call staff. */
 import { timingSafeEqual } from 'node:crypto';
-import { LIMITS, type Lang, type PublicOrderBody } from '@qrmenu/shared';
+import { calculateBill, LIMITS, type Lang, type PublicOrderBody } from '@qrmenu/shared';
+import { assertCanOrder } from '../license.js';
+import { activeBillForSession, draftBill, ratesFrom, toBill } from '../repo/bills.js';
 import { signToken, type CustomerTokenPayload } from '../auth.js';
 import type { Ctx } from '../context.js';
 import { emitCall, emitOrder, emitSession, emitTable } from '../emit.js';
@@ -89,6 +91,9 @@ export const publicHandlers: HandlerMap = {
       }
     }
 
+    // trial / license over: no new orders (bills and payments keep working)
+    assertCanOrder(ctx);
+
     // rate limit: one order per session every 20 s (spec Section 11)
     const sessionForLimit = cust.session?.id ?? table.current_session_id;
     if (sessionForLimit && ctx.limits.orderIntervalMs > 0) {
@@ -160,6 +165,53 @@ export const publicHandlers: HandlerMap = {
     const sessionId = cust.session?.id ?? null;
     const rows = sessionId ? (ctx.db.prepare('SELECT * FROM orders WHERE session_id = ? ORDER BY created_at').all(sessionId) as OrderRow[]) : [];
     return { session_id: sessionId, table: { id: cust.table.id, label: cust.table.label }, orders: toOrders(ctx.db, rows).map(toPublicOrder) };
+  },
+
+  publicBill: (a) => {
+    const { ctx } = a;
+    const cust = requireCustomer(a);
+    const settings = getSettingsRow(ctx.db);
+    const sid = cust.session?.id ?? null;
+    const bill = sid ? activeBillForSession(ctx.db, sid) : undefined;
+    if (bill) {
+      const b = toBill(ctx.db, bill);
+      return {
+        status: b.status === 'paid' ? 'paid' : 'printed',
+        bill_no: b.bill_no,
+        lines: b.lines,
+        breakdown: {
+          subtotal: b.subtotal,
+          discount_type: b.discount_type,
+          discount_value: b.discount_value,
+          discount_amount: b.discount_amount,
+          net_subtotal: b.net_subtotal,
+          service_charge: b.service_charge,
+          tax: b.tax,
+          tax_included: b.tax_included,
+          tax_added: b.tax_added,
+          gross_total: b.gross_total,
+          rounding: b.rounding,
+          total: b.total,
+        },
+        paid: b.paid,
+        balance: b.balance,
+        currency: settings.currency,
+        orders: b.order_ids.length,
+      };
+    }
+    // still ordering: what the bill would be now (approved orders, no discount)
+    const draft = sid ? draftBill(ctx.db, sid, ratesFrom(settings), null) : null;
+    const breakdown = draft?.breakdown ?? calculateBill({ subtotal: 0, discount: null, order_type: 'dine_in', settings: ratesFrom(settings) });
+    return {
+      status: draft && draft.orders.length > 0 ? 'running' : 'empty',
+      bill_no: null,
+      lines: draft?.lines ?? [],
+      breakdown,
+      paid: 0,
+      balance: breakdown.total,
+      currency: settings.currency,
+      orders: draft?.orders.length ?? 0,
+    };
   },
 
   publicCallCreate: (a) => {

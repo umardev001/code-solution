@@ -4,6 +4,7 @@ import { backupsDir, newBackupState } from '../backup.js';
 import { defaultLimits } from '../context.js';
 import { DEFAULT_PRINT_RETRY_MS } from '../print/queue.js';
 import { emitHostStatus } from '../emit.js';
+import { testLicenseKeys, touchLicense } from '../license.js';
 import { ensureOwner, seedDemo, wipeData } from '../seed.js';
 import type { HandlerMap } from './types.js';
 
@@ -20,6 +21,8 @@ export const testHandlers: HandlerMap = {
     ctx.printer.clear();
     ctx.printer.retryBaseMs = body.limits?.print_retry_ms ?? DEFAULT_PRINT_RETRY_MS;
     ctx.printer.sendOptions = body.limits?.print_retry_ms !== undefined ? { connectTimeoutMs: 1500, statusTimeoutMs: 1000 } : {};
+    // a fresh 14 day trial from now
+    touchLicense(ctx);
     if (body.seed === 'empty') return { users: [], tables: [], categories: [], items: [] };
     if (body.seed === 'fresh') {
       // like the very first start of a new install: Owner with PIN 1234, setup wizard needed
@@ -46,4 +49,8 @@ export const testHandlers: HandlerMap = {
     return status;
   },
   testClock: ({ ctx, body }) => ({ server_time: ctx.clock.advance(body.advance_ms) }),
+  testLicenseKey: ({ body }) => {
+    if (!testLicenseKeys.includes(body.public_key)) testLicenseKeys.push(body.public_key);
+    return { ok: true };
+  },
 };

@@ -156,7 +156,7 @@ export function MenuAdmin() {
 
 function CategorySheet({ cat, onClose, onSave, onDelete }: { cat: Partial<Category>; onClose: () => void; onSave: (b: object) => void; onDelete?: () => void }) {
   const { t } = useI18n();
-  const [f, setF] = useState({ name_en: cat.name_en ?? '', name_ur: cat.name_ur ?? '', sort: cat.sort ?? 0, active: cat.active ?? true });
+  const [f, setF] = useState({ name_en: cat.name_en ?? '', name_ur: cat.name_ur ?? '', sort: cat.sort ?? 0, active: cat.active ?? true, station: cat.station ?? '' });
   return (
     <Sheet
       open
@@ -169,7 +169,7 @@ function CategorySheet({ cat, onClose, onSave, onDelete }: { cat: Partial<Catego
               {t('common.delete')}
             </Button>
           )}
-          <Button className="ms-auto" disabled={!f.name_en.trim()} onClick={() => onSave({ ...f, name_en: f.name_en.trim(), name_ur: f.name_ur.trim() })}>
+          <Button className="ms-auto" disabled={!f.name_en.trim()} onClick={() => onSave({ ...f, name_en: f.name_en.trim(), name_ur: f.name_ur.trim(), station: f.station.trim() })}>
             {t('common.save')}
           </Button>
         </div>
@@ -184,6 +184,9 @@ function CategorySheet({ cat, onClose, onSave, onDelete }: { cat: Partial<Catego
         </Field>
         <Field label={t('admin.sort')}>
           <Input type="number" value={f.sort} onChange={(e) => setF({ ...f, sort: Number(e.target.value) || 0 })} />
+        </Field>
+        <Field label={t('admin.station')} hint={t('admin.stationHint')}>
+          <Input value={f.station} maxLength={30} onChange={(e) => setF({ ...f, station: e.target.value })} />
         </Field>
         <Toggle checked={f.active} onChange={(v) => setF({ ...f, active: v })} label={t('admin.visibleOnMenu')} />
       </div>

@@ -3,9 +3,13 @@ import { useState } from 'react';
 import type { BusinessDay } from '@qrmenu/shared';
 import { api } from '../../lib/api';
 import { useI18n, type TKey } from '../../lib/i18n';
-import { Badge, Button, Card, Input, Money, cx } from '../../components/ui';
+import { Badge, Button, Card, Icon, Input, Money, cx } from '../../components/ui';
 import { ReportView } from '../cashier/ReportView';
 import { fmtTime, Loading, PageTitle, useLoad, useToken } from './common';
+import { CancellationsReportView, HourlyReportView, StaffReportView } from './MoreReports';
+
+type View = 'summary' | 'hourly' | 'staff' | 'cancellations';
+const VIEWS: View[] = ['summary', 'hourly', 'staff', 'cancellations'];
 
 type Mode = 'today' | 'day' | 'range';
 const iso = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
@@ -19,14 +23,35 @@ export function ReportsAdmin() {
   const [from, setFrom] = useState(iso(new Date(Date.now() - 6 * 86_400_000)));
   const [to, setTo] = useState(today);
   const [range, setRange] = useState<{ from: string; to: string } | null>(null);
+  const [view, setView] = useState<View>('summary');
   const days = useLoad(() => api.get<{ days: BusinessDay[] }>('/days?limit=90', { token }).then((r) => r.days), [token]);
 
   const query = mode === 'today' ? '' : mode === 'day' ? (dayId ? `?day=${dayId}` : null) : range ? `?from=${range.from}&to=${range.to}` : null;
 
   return (
     <div>
-      <PageTitle>{t('admin.reports')}</PageTitle>
-      <div className="mb-4 flex flex-wrap items-end gap-2">
+      <PageTitle
+        actions={
+          <Button size="sm" variant="secondary" className="no-print" onClick={() => window.print()}>
+            <Icon name="print" className="h-4 w-4" />
+            {t('report.print')}
+          </Button>
+        }
+      >
+        {t('admin.reports')}
+      </PageTitle>
+      <div className="no-print no-scrollbar mb-3 flex gap-1 overflow-x-auto border-b border-stone-200">
+        {VIEWS.map((v) => (
+          <button
+            key={v}
+            onClick={() => setView(v)}
+            className={cx('-mb-px shrink-0 border-b-2 px-4 py-2 text-sm font-medium', view === v ? 'border-brand-600 text-brand-800' : 'border-transparent text-stone-600 hover:text-stone-900')}
+          >
+            {t(`report.tab.${v}` as TKey)}
+          </button>
+        ))}
+      </div>
+      <div className="no-print mb-4 flex flex-wrap items-end gap-2">
         {(['today', 'day', 'range'] as const).map((m) => (
           <button key={m} onClick={() => setMode(m)} className={cx('rounded-full px-4 py-1.5 text-sm font-medium', mode === m ? 'bg-stone-900 text-white' : 'bg-white ring-1 ring-stone-300')}>
             {t((m === 'today' ? 'report.today' : m === 'day' ? 'report.pickDay' : 'report.range') as TKey)}
@@ -82,7 +107,15 @@ export function ReportsAdmin() {
         </Card>
       )}
 
-      {query !== null ? <ReportView query={query} /> : null}
+      {query === null ? null : view === 'summary' ? (
+        <ReportView query={query} />
+      ) : view === 'hourly' ? (
+        <HourlyReportView query={query} />
+      ) : view === 'staff' ? (
+        <StaffReportView query={query} />
+      ) : (
+        <CancellationsReportView query={query} />
+      )}
     </div>
   );
 }

@@ -35,6 +35,8 @@ export interface OrderRow {
   updated_at: number;
   cancel_reason: string | null;
   cancelled_by: string | null;
+  accepted_by?: string | null;
+  served_by?: string | null;
 }
 
 export interface OrderItemRow {
@@ -52,6 +54,10 @@ export interface OrderItemRow {
   cancelled: number;
   cancel_reason: string | null;
   sort: number;
+  station: string;
+  ready_at: number | null;
+  cancelled_by: string | null;
+  cancelled_at: number | null;
 }
 
 function toOrderItem(r: OrderItemRow): OrderItem {
@@ -68,6 +74,8 @@ function toOrderItem(r: OrderItemRow): OrderItem {
     line_total: r.line_total,
     cancelled: bool(r.cancelled),
     cancel_reason: r.cancel_reason,
+    station: r.station,
+    ready_at: r.ready_at,
   };
 }
 
@@ -93,6 +101,13 @@ export function toOrders(db: DB, rows: OrderRow[]): Order[] {
   }
   const labels = new Map((db.prepare('SELECT id, label FROM tables').all() as { id: string; label: string }[]).map((t) => [t.id, t.label]));
   const names = new Map((db.prepare('SELECT id, name FROM users').all() as { id: string; name: string }[]).map((u) => [u.id, u.name]));
+  const customers = new Map<string, string | null>();
+  const custStmt = db.prepare(`SELECT customer_name FROM table_sessions WHERE id = ?`);
+  const customerOf = (r: OrderRow): string | null => {
+    if (r.type === 'dine_in' || !r.session_id) return null;
+    if (!customers.has(r.session_id)) customers.set(r.session_id, (custStmt.get(r.session_id) as { customer_name: string } | undefined)?.customer_name || null);
+    return customers.get(r.session_id) ?? null;
+  };
   return rows.map((r) => {
     const its = items.get(r.id) ?? [];
     return {
@@ -117,6 +132,7 @@ export function toOrders(db: DB, rows: OrderRow[]): Order[] {
       updated_at: r.updated_at,
       cancel_reason: r.cancel_reason,
       cancelled_by: r.cancelled_by,
+      customer_name: customerOf(r),
       items: its,
       total: its.reduce((s, it) => s + (it.cancelled ? 0 : it.line_total), 0),
     };
@@ -272,9 +288,10 @@ export function insertOrder(ctx: Ctx, p: InsertOrderParams): OrderRow {
     )
     .run(row);
   const ins = ctx.db.prepare(
-    `INSERT INTO order_items (id, order_id, item_id, name_snapshot, name_ur_snapshot, variant_snapshot, unit_price, addons_json, qty, note, line_total, sort)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    `INSERT INTO order_items (id, order_id, item_id, name_snapshot, name_ur_snapshot, variant_snapshot, unit_price, addons_json, qty, note, line_total, sort, station)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
   );
+  const stationOf = ctx.db.prepare('SELECT station FROM categories WHERE id = ?');
   p.lines.forEach((l, i) => {
     ins.run(
       ulid(now),
@@ -289,9 +306,37 @@ export function insertOrder(ctx: Ctx, p: InsertOrderParams): OrderRow {
       l.note,
       l.line_total,
       i,
+      (stationOf.get(l.item.category_id) as { station: string } | undefined)?.station ?? '',
     );
   });
   return row;
+}
+
+export function getOrderItemRow(db: DB, orderId: string, itemId: string): OrderItemRow | undefined {
+  return db.prepare('SELECT * FROM order_items WHERE order_id = ? AND id = ?').get(orderId, itemId) as OrderItemRow | undefined;
+}
+
+/**
+ * Item-level KDS: after a tick the order follows its items. First tick on a "new" order makes it
+ * "preparing"; all (not cancelled) items ready makes it "ready"; an un-tick on a ready order takes
+ * it back to "preparing". Returns the new status. Caller must be inside a transaction.
+ */
+export function syncOrderWithItems(ctx: Ctx, order: OrderRow): OrderStatus {
+  const st = ctx.db
+    .prepare(`SELECT COUNT(*) total, SUM(CASE WHEN ready_at IS NOT NULL THEN 1 ELSE 0 END) ready FROM order_items WHERE order_id = ? AND cancelled = 0`)
+    .get(order.id) as { total: number; ready: number | null };
+  const ready = st.ready ?? 0;
+  const now = ctx.clock.now();
+  let next: OrderStatus = order.status;
+  if (st.total > 0 && ready === st.total) next = 'ready';
+  else if (ready > 0 || order.status === 'ready') next = 'preparing';
+  if (next === order.status) {
+    ctx.db.prepare('UPDATE orders SET updated_at = ? WHERE id = ?').run(now, order.id);
+    return next;
+  }
+  if (next === 'ready') ctx.db.prepare(`UPDATE orders SET status = 'ready', ready_at = ?, updated_at = ? WHERE id = ?`).run(now, now, order.id);
+  else ctx.db.prepare(`UPDATE orders SET status = 'preparing', ready_at = NULL, updated_at = ? WHERE id = ?`).run(now, order.id);
+  return next;
 }
 
 /** Does this session already have an order that went (or is going) to the kitchen? */
@@ -308,3 +353,6 @@ export function sessionHasBillableOrActive(db: DB, sessionId: string): boolean {
 export function sessionActiveOrderCount(db: DB, sessionId: string): number {
   return (db.prepare(`SELECT COUNT(*) n FROM orders WHERE session_id = ? AND status IN ('pending_approval','new','preparing','ready')`).get(sessionId) as { n: number }).n;
 }
+
+/** The API shape of one order line (also for a CANCEL KOT of a single item). */
+export const toOrderItemDto = toOrderItem;

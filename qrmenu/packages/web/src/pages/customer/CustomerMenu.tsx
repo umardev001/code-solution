@@ -13,6 +13,7 @@ import {
   type Category,
   type Item,
   type PublicMenu,
+  type PublicBill,
   type PublicOrder,
   type ServerEvent,
   type SessionJoinResponse,
@@ -60,7 +61,7 @@ export function CustomerMenu() {
   const [query, setQuery] = useState('');
   const [activeCat, setActiveCat] = useState<string | null>(null);
   const [openItem, setOpenItem] = useState<Item | null>(null);
-  const [sheet, setSheet] = useState<'cart' | 'orders' | 'call' | null>(null);
+  const [sheet, setSheet] = useState<'cart' | 'orders' | 'call' | 'bill' | null>(null);
   const [badItems, setBadItems] = useState<Set<string>>(new Set());
 
   // ---------- menu ----------
@@ -320,7 +321,7 @@ export function CustomerMenu() {
         <button onClick={() => setSheet('call')} disabled={!canOrder} className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-stone-100 text-stone-700 disabled:opacity-40" aria-label={t('call.button')}>
           <Icon name="bell" />
         </button>
-        <button onClick={() => setSheet('orders')} disabled={!canOrder} className="relative flex h-12 shrink-0 items-center gap-2 rounded-xl bg-stone-100 px-3 text-sm font-medium text-stone-700 disabled:opacity-40">
+        <button onClick={() => setSheet('orders')} disabled={!canOrder} aria-label={t('orders.title')} className="relative flex h-12 shrink-0 items-center gap-2 rounded-xl bg-stone-100 px-3 text-sm font-medium text-stone-700 disabled:opacity-40">
           <Icon name="receipt" />
           <span className="hidden sm:inline">{t('orders.title')}</span>
           {activeOrders > 0 && <span className="font-num absolute -end-1 -top-1 flex h-5 min-w-5 items-center justify-center rounded-full bg-brand-600 px-1 text-xs text-white">{activeOrders}</span>}
@@ -399,7 +400,23 @@ export function CustomerMenu() {
         }}
       />
 
-      <OrdersSheet open={sheet === 'orders'} onClose={() => setSheet(null)} orders={orders} currency={currency} />
+      <OrdersSheet open={sheet === 'orders'} onClose={() => setSheet(null)} orders={orders} currency={currency} onBill={() => setSheet('bill')} />
+      {sheet === 'bill' && token && (
+        <BillSheet
+          token={token}
+          currency={currency}
+          onClose={() => setSheet(null)}
+          onAskBill={async () => {
+            try {
+              await api.post('/public/calls', { type: 'bill' }, { token });
+              show(t('call.sent'));
+              setSheet(null);
+            } catch (e) {
+              show(errorText(t, e), 'error');
+            }
+          }}
+        />
+      )}
 
       <Sheet open={sheet === 'call'} onClose={() => setSheet(null)} title={t('call.title')}>
         <div className="grid gap-3 pb-2">
@@ -672,7 +689,80 @@ function CartSheet(p: {
 
 const STEPS = ['received', 'preparing', 'ready', 'served'] as const;
 
-function OrdersSheet({ open, onClose, orders, currency }: { open: boolean; onClose: () => void; orders: PublicOrder[]; currency: string }) {
+/** Running bill of the table (GET /public/bill): the same numbers the cashier will print. */
+function BillSheet({ token, currency, onClose, onAskBill }: { token: string; currency: string; onClose: () => void; onAskBill: () => void }) {
+  const { t, lang } = useI18n();
+  const [bill, setBill] = useState<PublicBill | null>(null);
+  const [err, setErr] = useState<unknown>(null);
+  useEffect(() => {
+    api
+      .get<PublicBill>('/public/bill', { token })
+      .then(setBill)
+      .catch(setErr);
+  }, [token]);
+  const b = bill?.breakdown;
+  const row = (label: string, paisa: number, cls = '') => (
+    <div className={cx('flex justify-between', cls)}>
+      <span>{label}</span>
+      <Money paisa={paisa} currency={currency} />
+    </div>
+  );
+  return (
+    <Sheet
+      open
+      onClose={onClose}
+      title={bill?.bill_no ? `${t('cbill.title')} · #${bill.bill_no}` : t('cbill.title')}
+      footer={
+        bill && bill.status === 'running' ? (
+          <Button className="w-full" variant="secondary" onClick={onAskBill}>
+            <Icon name="receipt" /> {t('cbill.askBill')}
+          </Button>
+        ) : undefined
+      }
+    >
+      {err ? (
+        <p className="py-8 text-center text-red-700">{errorText(t, err)}</p>
+      ) : !bill || !b ? (
+        <div className="flex justify-center p-8">
+          <Spinner />
+        </div>
+      ) : bill.status === 'empty' ? (
+        <p className="py-10 text-center text-stone-500">{t('cbill.empty')}</p>
+      ) : (
+        <div className="grid gap-3">
+          <p className={cx('rounded-xl p-3 text-sm', bill.status === 'paid' ? 'bg-emerald-50 text-emerald-900' : bill.status === 'printed' ? 'bg-violet-50 text-violet-900' : 'bg-amber-50 text-amber-900')}>
+            {bill.status === 'paid' ? t('cbill.paidNote') : bill.status === 'printed' ? t('cbill.printed', { n: bill.bill_no ?? '' }) : t('cbill.running')}
+          </p>
+          <ul className="divide-y divide-stone-100 text-sm">
+            {bill.lines.map((l, i) => (
+              <li key={i} className="flex justify-between gap-2 py-1.5">
+                <span>
+                  <span className="font-num">{l.qty}×</span> {pickLang(l.name_en, l.name_ur, lang)}
+                  {l.variant_en && <span className="text-stone-500"> · {pickLang(l.variant_en, l.variant_ur ?? '', lang)}</span>}
+                  {l.addons.length > 0 && <span className="text-stone-500"> + {l.addons.map((a) => pickLang(a.name_en, a.name_ur, lang)).join(', ')}</span>}
+                </span>
+                <Money paisa={l.amount} currency={currency} />
+              </li>
+            ))}
+          </ul>
+          <div className="grid gap-0.5 border-t border-stone-200 pt-2 text-sm">
+            {row(t('bill.subtotal'), b.subtotal)}
+            {b.discount_amount > 0 && row(t('bill.discount'), -b.discount_amount, 'text-emerald-700')}
+            {b.service_charge > 0 && row(t('bill.serviceCharge'), b.service_charge)}
+            {b.tax_added > 0 && row(t('bill.tax'), b.tax_added)}
+            {b.rounding !== 0 && row(t('bill.rounding'), b.rounding, 'text-stone-500')}
+            {row(t('bill.total'), b.total, 'mt-1 border-t-2 border-double border-stone-300 pt-1 text-base font-semibold')}
+            {b.tax_included > 0 && row(t('bill.taxInside'), b.tax_included, 'text-xs text-stone-500')}
+            {bill.paid > 0 && row(t('cbill.paid'), bill.paid, 'text-emerald-700')}
+            {bill.paid > 0 && bill.balance > 0 && row(t('cbill.balance'), bill.balance, 'font-semibold')}
+          </div>
+        </div>
+      )}
+    </Sheet>
+  );
+}
+
+function OrdersSheet({ open, onClose, orders, currency, onBill }: { open: boolean; onClose: () => void; orders: PublicOrder[]; currency: string; onBill: () => void }) {
   const { t, lang } = useI18n();
   const sorted = [...orders].sort((a, b) => b.created_at - a.created_at);
   const runningTotal = orders.filter((o) => o.status !== 'rejected' && o.status !== 'cancelled').reduce((s, o) => s + o.total, 0);
@@ -741,6 +831,9 @@ function OrdersSheet({ open, onClose, orders, currency }: { open: boolean; onClo
             <span>{t('waiter.sessionTotal')}</span>
             <Money paisa={runningTotal} currency={currency} />
           </div>
+          <Button variant="secondary" onClick={onBill}>
+            <Icon name="receipt" /> {t('cbill.open')}
+          </Button>
         </div>
       )}
     </Sheet>

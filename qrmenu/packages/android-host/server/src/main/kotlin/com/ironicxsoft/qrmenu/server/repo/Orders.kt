@@ -19,7 +19,7 @@ import com.ironicxsoft.qrmenu.server.core.strOrNull
 
 /** Orders (port of repo/orders.ts). Prices always come from the database. */
 object Orders {
-    private fun toOrderItem(r: Row) = obj(
+    fun toOrderItem(r: Row) = obj(
         "id" to r["id"],
         "item_id" to r["item_id"],
         "name_en" to r["name_snapshot"],
@@ -32,6 +32,8 @@ object Orders {
         "line_total" to r["line_total"],
         "cancelled" to r.bool("cancelled"),
         "cancel_reason" to r["cancel_reason"],
+        "station" to (r["station"] ?: ""),
+        "ready_at" to r["ready_at"],
     )
 
     fun getOrderRow(db: Db, id: String): Row? = db.get("SELECT * FROM orders WHERE id = ?", id)
@@ -47,6 +49,12 @@ object Orders {
         }
         val labels = db.all("SELECT id, label FROM tables").associate { it.str("id") to it.str("label") }
         val names = db.all("SELECT id, name FROM users").associate { it.str("id") to it.str("name") }
+        val customers = HashMap<String, String?>()
+        fun customerOf(r: Row): String? {
+            val sid = r.strOrNull("session_id")
+            if (r["type"] == "dine_in" || sid == null) return null
+            return customers.getOrPut(sid) { db.get("SELECT customer_name FROM table_sessions WHERE id = ?", sid)?.strOrNull("customer_name")?.ifEmpty { null } }
+        }
         return rows.map { r ->
             val its = items[r.str("id")] ?: emptyList<MutableMap<String, Any?>>()
             val tableId = r.strOrNull("table_id")
@@ -73,6 +81,7 @@ object Orders {
                 "updated_at" to r["updated_at"],
                 "cancel_reason" to r["cancel_reason"],
                 "cancelled_by" to r["cancelled_by"],
+                "customer_name" to customerOf(r),
                 "items" to its,
                 "total" to its.sumOf { if (it["cancelled"] == true) 0L else it["line_total"] as Long },
             )
@@ -174,16 +183,48 @@ object Orders {
         )
         p.lines.forEachIndexed { i, l ->
             ctx.db.run(
-                """INSERT INTO order_items (id, order_id, item_id, name_snapshot, name_ur_snapshot, variant_snapshot, unit_price, addons_json, qty, note, line_total, sort)
-                   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                """INSERT INTO order_items (id, order_id, item_id, name_snapshot, name_ur_snapshot, variant_snapshot, unit_price, addons_json, qty, note, line_total, sort, station)
+                   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
                 Ids.ulid(now), id, l.item["id"], l.item["name_en"], l.item["name_ur"],
                 l.variant?.let { v -> JsonIO.stringify(obj("id" to v["id"], "name_en" to v["name_en"], "name_ur" to v["name_ur"], "price" to v["price"])) },
                 l.unitPrice,
                 JsonIO.stringify(l.addons.map { (row, qty) -> obj("id" to row["id"], "name_en" to row["name_en"], "name_ur" to row["name_ur"], "price" to row["price"], "qty" to qty) }),
                 l.qty, l.note, l.lineTotal, i,
+                ctx.db.get("SELECT station FROM categories WHERE id = ?", l.item["category_id"])?.strOrNull("station") ?: "",
             )
         }
         return getOrderRow(ctx.db, id)!!
+    }
+
+    fun getOrderItemRow(db: Db, orderId: String, itemId: String): Row? =
+        db.get("SELECT * FROM order_items WHERE order_id = ? AND id = ?", orderId, itemId)
+
+    /**
+     * Item-level KDS: after a tick the order follows its items. First tick on a "new" order makes it
+     * "preparing"; all (not cancelled) items ready makes it "ready"; an un-tick on a ready order takes
+     * it back to "preparing". Returns the new status. Caller must be inside a transaction.
+     */
+    fun syncOrderWithItems(ctx: Ctx, order: Row): String {
+        val st = ctx.db.get(
+            "SELECT COUNT(*) total, SUM(CASE WHEN ready_at IS NOT NULL THEN 1 ELSE 0 END) ready FROM order_items WHERE order_id = ? AND cancelled = 0",
+            order["id"],
+        )!!
+        val total = st.long("total")
+        val ready = st.longOrNull("ready") ?: 0L
+        val now = ctx.clock.now()
+        val status = order.str("status")
+        val next = when {
+            total > 0 && ready == total -> "ready"
+            ready > 0 || status == "ready" -> "preparing"
+            else -> status
+        }
+        if (next == status) {
+            ctx.db.run("UPDATE orders SET updated_at = ? WHERE id = ?", now, order["id"])
+            return next
+        }
+        if (next == "ready") ctx.db.run("UPDATE orders SET status = 'ready', ready_at = ?, updated_at = ? WHERE id = ?", now, now, order["id"])
+        else ctx.db.run("UPDATE orders SET status = 'preparing', ready_at = NULL, updated_at = ? WHERE id = ?", now, order["id"])
+        return next
     }
 
     fun sessionHasAcceptedOrder(db: Db, sessionId: String): Boolean =

@@ -54,6 +54,12 @@ interface Platform {
 
     /** extra status for /system/status (battery etc.), may be empty */
     fun deviceStatus(): JMap = emptyMap()
+
+    /**
+     * A stable id of this device for the license device code (Android: "android:" + ANDROID_ID).
+     * null = use /etc/machine-id, or a random id saved in the data folder.
+     */
+    fun deviceId(): String? = null
 }
 
 /** Where the built web UI (packages/web/dist) comes from: a folder, or the APK assets. */

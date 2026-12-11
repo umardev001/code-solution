@@ -3,7 +3,7 @@
  * cashier's limit), print, then payments (cash with change, card, wallets, split).
  * Every number comes from the server: the screen only shows the preview and the saved bill.
  */
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import {
   bpToPercentString,
   discountPercentBp,
@@ -17,7 +17,6 @@ import {
   type PrintJob,
   type Session,
   type StaffSummary,
-  type Table,
 } from '@qrmenu/shared';
 import { api } from '../../lib/api';
 import { useAuth } from '../../lib/auth';
@@ -45,11 +44,31 @@ function parseDiscount(type: 'percent' | 'amount', text: string): Discount | nul
 const sameDiscount = (bill: Bill, d: Discount | null) =>
   d === null ? bill.discount_amount === 0 : bill.discount_type === d.type && bill.discount_value === d.value;
 
-export function BillPanel({ table, billAsked, tick, toast, onDone }: { table: Table; billAsked: boolean; tick: number; toast: ToastFn; onDone: () => void }) {
+export function BillPanel({
+  sid,
+  title,
+  ticket,
+  actions,
+  billAsked,
+  tick,
+  toast,
+  onDone,
+}: {
+  /** the open session (a table's or a takeaway / delivery ticket's) */
+  sid: string | null;
+  title: ReactNode;
+  /** a takeaway / delivery ticket: "Close ticket" instead of "Free table" */
+  ticket?: boolean;
+  /** extra buttons in the header (e.g. "Add food") */
+  actions?: ReactNode;
+  billAsked: boolean;
+  tick: number;
+  toast: ToastFn;
+  onDone: () => void;
+}) {
   const { t, lang } = useI18n();
   const { session: auth, can } = useAuth();
   const token = auth!.token;
-  const sid = table.current_session_id;
   const [preview, setPreview] = useState<BillPreview | null>(null);
   const [loadError, setLoadError] = useState<unknown>(null);
   const [dType, setDType] = useState<'percent' | 'amount'>('percent');
@@ -180,7 +199,7 @@ export function BillPanel({ table, billAsked, tick, toast, onDone }: { table: Ta
     setBusy(true);
     try {
       await api.post(`/sessions/${sid}/close`, {}, { token });
-      toast(t('waiter.tableFreed'));
+      toast(t(ticket ? 'ticket.closed' : 'waiter.tableFreed'));
       onDone();
     } catch (e) {
       toast(errorText(t, e), 'error');
@@ -192,9 +211,7 @@ export function BillPanel({ table, billAsked, tick, toast, onDone }: { table: Ta
   if (!sid) {
     return (
       <Card className="p-8 text-center text-stone-500">
-        <div className="mb-1 text-lg font-semibold text-stone-800">
-          {t('common.table')} {table.label}
-        </div>
+        <div className="mb-1 text-lg font-semibold text-stone-800">{title}</div>
         {t('cashier.noOrders')}
       </Card>
     );
@@ -211,9 +228,8 @@ export function BillPanel({ table, billAsked, tick, toast, onDone }: { table: Ta
   return (
     <Card className="overflow-hidden">
       <div className="flex flex-wrap items-center gap-2 border-b border-stone-100 px-5 py-3">
-        <div className="text-xl font-semibold">
-          {t('common.table')} {table.label}
-        </div>
+        <div className="text-xl font-semibold">{title}</div>
+        {actions}
         {bill && bill.status !== 'void' && <Badge color={bill.status === 'paid' ? 'green' : 'violet'}>{t('bill.no', { n: bill.bill_no })} · {t(`bill.status.${bill.status}` as TKey)}</Badge>}
         {billAsked && <Badge color="amber">{t('cashier.billRequested')}</Badge>}
         <span className="ms-auto text-xs text-stone-500">
@@ -373,7 +389,7 @@ export function BillPanel({ table, billAsked, tick, toast, onDone }: { table: Ta
             {preview.session.status !== 'closed' && (
               <Button variant="success" disabled={busy || preview.active_orders > 0} onClick={freeTable} title={preview.active_orders > 0 ? t('waiter.closeBlocked') : undefined}>
                 <Icon name="check" />
-                {t('waiter.closeTable')}
+                {t(ticket ? 'ticket.close' : 'waiter.closeTable')}
               </Button>
             )}
           </div>

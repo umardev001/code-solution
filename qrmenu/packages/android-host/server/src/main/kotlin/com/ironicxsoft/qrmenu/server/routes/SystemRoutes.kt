@@ -4,6 +4,7 @@ import com.ironicxsoft.qrmenu.server.Backup
 import com.ironicxsoft.qrmenu.server.BackupState
 import com.ironicxsoft.qrmenu.server.Ctx
 import com.ironicxsoft.qrmenu.server.Emit
+import com.ironicxsoft.qrmenu.server.License
 import com.ironicxsoft.qrmenu.server.RuntimeLimits
 import com.ironicxsoft.qrmenu.server.Seed
 import com.ironicxsoft.qrmenu.server.core.ApiError
@@ -131,6 +132,8 @@ object SystemRoutes {
             val retry = limits.longOrNull("print_retry_ms")
             ctx.printer.retryBaseMs = retry ?: PrintQueue.DEFAULT_PRINT_RETRY_MS
             ctx.printer.sendOptions = if (retry != null) SendOptions(connectTimeoutMs = 1500, statusTimeoutMs = 1000) else SendOptions()
+            // a fresh 14 day trial from now
+            License.touch(ctx)
             when (body["seed"]) {
                 "empty" -> obj("users" to emptyList<Any>(), "tables" to emptyList<Any>(), "categories" to emptyList<Any>(), "items" to emptyList<Any>())
                 "fresh" -> {
@@ -163,6 +166,11 @@ object SystemRoutes {
             status
         },
         "testClock" to { a -> obj("server_time" to a.ctx.clock.advance(a.b.long("advance_ms"))) },
+        "testLicenseKey" to { a ->
+            val k = a.b.str("public_key")
+            if (k !in License.testKeys) License.testKeys.add(k)
+            obj("ok" to true)
+        },
     )
 
     private fun setupComplete(a: HandlerArgs): Any {

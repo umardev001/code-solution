@@ -13,6 +13,7 @@ import {
   type Order,
   type PublicMenu,
   type Table,
+  type TableMoveResponse,
 } from '@qrmenu/shared';
 import { api, randomId } from '../../lib/api';
 import { useAuth } from '../../lib/auth';
@@ -97,6 +98,7 @@ export function WaiterScreen() {
     reject: (o, reason) => act(() => api.post(`/orders/${o.id}/reject`, { reason }, { token })),
     served: (o) => act(() => api.patch(`/orders/${o.id}/status`, { status: 'served' }, { token })),
     cancel: (o, reason) => act(() => api.post(`/orders/${o.id}/cancel`, { reason }, { token })),
+    cancelItem: (o, itemId, reason) => act(() => api.post(`/orders/${o.id}/items/${itemId}/cancel`, { reason }, { token }), t('kds.itemCancelled')),
     callDone: (c) => act(() => api.post(`/calls/${c.id}/done`, undefined, { token })),
   };
 
@@ -202,6 +204,13 @@ export function WaiterScreen() {
           actions={actions}
           onClose={() => setOpenTable(null)}
           onNewOrder={() => setComposer({ tableId: table.id })}
+          tables={feed.tables}
+          onMoved={(r, kind) => {
+            show(t(kind === 'transfer' ? 'move.moved' : 'move.merged', { from: r.from_table.label, to: r.to_table.label }));
+            feed.setTables((l) => l.map((x) => (x.id === r.from_table.id ? r.from_table : x.id === r.to_table.id ? r.to_table : x)));
+            setOpenTable(r.to_table.id);
+            void feed.reload();
+          }}
           onCloseSession={async () => {
             const ok = await act(() => api.post(`/sessions/${table.current_session_id}/close`, undefined, { token }), t('waiter.tableFreed'));
             if (ok) setOpenTable(null);
@@ -230,6 +239,7 @@ interface OrderActions {
   reject: (o: Order, reason: string) => Promise<boolean>;
   served: (o: Order) => Promise<boolean>;
   cancel: (o: Order, reason: string) => Promise<boolean>;
+  cancelItem: (o: Order, itemId: string, reason: string) => Promise<boolean>;
   callDone: (c: Call) => Promise<boolean>;
 }
 
@@ -332,7 +342,7 @@ function Alerts({ calls, pending, ready, actions, onOpenTable }: { calls: Call[]
   );
 }
 
-function OrderBox({ order: o, children, compact }: { order: Order; children?: React.ReactNode; compact?: boolean }) {
+function OrderBox({ order: o, children, compact, onCancelItem }: { order: Order; children?: React.ReactNode; compact?: boolean; onCancelItem?: (item: Order['items'][number]) => void }) {
   const { t, lang } = useI18n();
   const now = useNow(30_000);
   return (
@@ -356,7 +366,14 @@ function OrderBox({ order: o, children, compact }: { order: Order; children?: Re
               {li.variant && <span className="text-stone-500"> · {pickLang(li.variant.name_en, li.variant.name_ur, lang)}</span>}
               {li.addons.length > 0 && <span className="text-stone-500"> + {li.addons.map((a) => pickLang(a.name_en, a.name_ur, lang)).join(', ')}</span>}
             </span>
-            {!compact && <Money paisa={li.line_total} />}
+            <span className="flex shrink-0 items-center gap-1">
+              {!compact && <Money paisa={li.line_total} />}
+              {onCancelItem && !li.cancelled && o.items.filter((x) => !x.cancelled).length > 1 && (
+                <button onClick={() => onCancelItem(li)} className="rounded px-1.5 text-red-600 hover:bg-red-50" title={t('kds.cancelItem')} aria-label={t('kds.cancelItem')}>
+                  ×
+                </button>
+              )}
+            </span>
           </li>
         ))}
       </ul>
@@ -381,7 +398,11 @@ function TableSheet({
   onClose,
   onNewOrder,
   onCloseSession,
+  tables,
+  onMoved,
 }: {
+  tables: Table[];
+  onMoved: (r: TableMoveResponse, kind: 'transfer' | 'merge') => void;
   table: Table;
   orders: Order[];
   calls: Call[];
@@ -392,7 +413,9 @@ function TableSheet({
 }) {
   const { t } = useI18n();
   const { session, can } = useAuth();
-  const [reason, setReason] = useState<{ order: Order; kind: 'reject' | 'cancel' } | null>(null);
+  const [reason, setReason] = useState<{ order: Order; kind: 'reject' | 'cancel' | 'item'; item?: Order['items'][number] } | null>(null);
+  const { lang } = useI18n();
+  const [move, setMove] = useState<'transfer' | 'merge' | null>(null);
   const sorted = [...orders].sort((a, b) => a.created_at - b.created_at);
   const live = orders.filter((o) => o.status !== 'rejected' && o.status !== 'cancelled');
   const total = live.reduce((s, o) => s + o.total, 0);
@@ -414,6 +437,18 @@ function TableSheet({
             <div className="text-xs text-stone-500">{t('waiter.sessionTotal')}</div>
             <Money paisa={total} className="text-lg font-semibold" />
           </div>
+          {can('tables.transfer') && table.current_session_id && (
+            <>
+              <Button variant="secondary" onClick={() => setMove('transfer')} aria-label={t('move.transfer')} title={t('move.transfer')}>
+                ⇄ <span className="hidden sm:inline">{t('move.transfer')}</span>
+              </Button>
+              {table.status === 'occupied' && (
+                <Button variant="secondary" onClick={() => setMove('merge')} aria-label={t('move.merge')} title={t('move.merge')}>
+                  ⊕ <span className="hidden sm:inline">{t('move.merge')}</span>
+                </Button>
+              )}
+            </>
+          )}
           {can('orders.create') && (
             <Button variant="secondary" onClick={onNewOrder}>
               <Icon name="plus" /> {t('waiter.newOrder')}
@@ -443,7 +478,11 @@ function TableSheet({
       ) : (
         <div className="grid gap-3 sm:grid-cols-2">
           {sorted.map((o) => (
-            <OrderBox key={o.id} order={o}>
+            <OrderBox
+              key={o.id}
+              order={o}
+              onCancelItem={session && can('orders.cancel') && canCancel(session.user.role, o.status) ? (item) => setReason({ order: o, kind: 'item', item }) : undefined}
+            >
               <div className="flex flex-wrap gap-2">
                 {o.status === 'pending_approval' && can('orders.approve') && (
                   <>
@@ -470,16 +509,78 @@ function TableSheet({
           ))}
         </div>
       )}
+      {move && <MoveSheet kind={move} table={table} tables={tables} onClose={() => setMove(null)} onMoved={(r) => (setMove(null), onMoved(r, move))} />}
       <ReasonSheet
         open={!!reason}
-        title={reason?.kind === 'reject' ? t('waiter.rejectReason') : t('waiter.cancelReason')}
+        title={
+          reason?.kind === 'reject'
+            ? t('waiter.rejectReason')
+            : reason?.kind === 'item' && reason.item
+              ? t('kds.cancelItemTitle', { item: pickLang(reason.item.name_en, reason.item.name_ur, lang) })
+              : t('waiter.cancelReason')
+        }
         onClose={() => setReason(null)}
         onSubmit={async (r) => {
           if (!reason) return;
-          const ok = reason.kind === 'reject' ? await actions.reject(reason.order, r) : await actions.cancel(reason.order, r);
+          const ok =
+            reason.kind === 'reject'
+              ? await actions.reject(reason.order, r)
+              : reason.kind === 'item' && reason.item
+                ? await actions.cancelItem(reason.order, reason.item.id, r)
+                : await actions.cancel(reason.order, r);
           if (ok) setReason(null);
         }}
       />
+    </Sheet>
+  );
+}
+
+/** Transfer: move the open session to a free table. Merge: join it into another occupied table (one bill). */
+function MoveSheet({ kind, table, tables, onClose, onMoved }: { kind: 'transfer' | 'merge'; table: Table; tables: Table[]; onClose: () => void; onMoved: (r: TableMoveResponse) => void }) {
+  const { t } = useI18n();
+  const token = useAuth().session!.token;
+  const [busy, setBusy] = useState<string | null>(null);
+  const [err, setErr] = useState<string | null>(null);
+  const choices = tables
+    .filter((x) => x.id !== table.id && (kind === 'transfer' ? x.status === 'free' : x.status === 'occupied'))
+    .sort((a, b) => a.sort - b.sort || a.label.localeCompare(b.label, undefined, { numeric: true }));
+  const go = async (to: Table) => {
+    setBusy(to.id);
+    setErr(null);
+    try {
+      const r =
+        kind === 'transfer'
+          ? await api.post<TableMoveResponse>(`/tables/${table.id}/transfer`, { to_table_id: to.id }, { token })
+          : await api.post<TableMoveResponse>(`/tables/${table.id}/merge`, { into_table_id: to.id }, { token });
+      onMoved(r);
+    } catch (e) {
+      setErr(errorText(t, e));
+    } finally {
+      setBusy(null);
+    }
+  };
+  return (
+    <Sheet open onClose={onClose} title={t(kind === 'transfer' ? 'move.transferTitle' : 'move.mergeTitle', { label: table.label })}>
+      <p className="mb-3 text-sm text-stone-600">{t(kind === 'transfer' ? 'move.transferHint' : 'move.mergeHint')}</p>
+      {err && <p className="mb-3 rounded-lg bg-red-50 p-2 text-sm text-red-700">{err}</p>}
+      {choices.length === 0 ? (
+        <Empty>{t(kind === 'transfer' ? 'move.noFree' : 'move.noOccupied')}</Empty>
+      ) : (
+        <div className="grid grid-cols-4 gap-2 sm:grid-cols-6">
+          {choices.map((x) => (
+            <button
+              key={x.id}
+              disabled={!!busy}
+              onClick={() => go(x)}
+              aria-label={`${t('common.table')} ${x.label}`}
+              className={cx('flex aspect-square flex-col items-center justify-center rounded-xl ring-1 transition active:scale-95 disabled:opacity-50', kind === 'transfer' ? 'bg-white ring-stone-300 hover:bg-emerald-50' : 'bg-brand-600 text-white ring-brand-700 hover:bg-brand-700')}
+            >
+              {busy === x.id ? <Spinner /> : <span className="font-num text-2xl font-bold">{x.label}</span>}
+              {x.area && <span className="text-[10px] opacity-70">{x.area}</span>}
+            </button>
+          ))}
+        </div>
+      )}
     </Sheet>
   );
 }
@@ -519,8 +620,27 @@ function ReasonSheet({ open, title, onClose, onSubmit }: { open: boolean; title:
   );
 }
 
-/** Manual order by a waiter / cashier for a customer without a phone. */
-function OrderComposer({ tables, initialTable, onClose, onSent }: { tables: Table[]; initialTable: string | null; onClose: () => void; onSent: (o: Order) => void }) {
+/** A takeaway / delivery ticket for the composer: a new one (kind only) or more food for an open one. */
+export interface TicketTarget {
+  kind: 'takeaway' | 'delivery';
+  sessionId?: string;
+  title?: string;
+}
+
+/** Manual order by a waiter / cashier for a customer without a phone; or a takeaway / delivery ticket from the counter. */
+export function OrderComposer({
+  tables,
+  initialTable,
+  ticket,
+  onClose,
+  onSent,
+}: {
+  tables: Table[];
+  initialTable: string | null;
+  ticket?: TicketTarget;
+  onClose: () => void;
+  onSent: (o: Order, sessionId: string | null) => void;
+}) {
   const { t, lang } = useI18n();
   const { session, can } = useAuth();
   const [menu, setMenu] = useState<PublicMenu | null>(null);
@@ -532,7 +652,10 @@ function OrderComposer({ tables, initialTable, onClose, onSent }: { tables: Tabl
   const [pick, setPick] = useState<Item | null>(null);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
+  const [cust, setCust] = useState({ name: '', phone: '', address: '' });
   const clientId = useRef(randomId('w'));
+  const newTicket = ticket && !ticket.sessionId;
+  const deliveryMissing = newTicket && ticket.kind === 'delivery' && (!cust.phone.trim() || !cust.address.trim());
 
   useEffect(() => {
     api
@@ -557,18 +680,21 @@ function OrderComposer({ tables, initialTable, onClose, onSent }: { tables: Tabl
     setBusy(true);
     setErr(null);
     try {
+      const customer = Object.fromEntries(Object.entries(cust).map(([k, v]) => [k, v.trim()]).filter(([, v]) => v));
+      const where = ticket
+        ? { type: ticket.kind, ...(ticket.sessionId ? { session_id: ticket.sessionId } : Object.keys(customer).length ? { customer } : {}) }
+        : { table_id: tableId || null, type: tableId ? 'dine_in' : 'takeaway' };
       const r = await api.post<{ order: Order }>(
         '/orders',
         {
-          table_id: tableId || null,
-          type: tableId ? 'dine_in' : 'takeaway',
+          ...where,
           items: lines.map((l) => ({ item_id: l.item_id, variant_id: l.variant_id, addons: l.addons, qty: l.qty, ...(l.note ? { note: l.note } : {}) })),
           ...(note.trim() ? { note: note.trim() } : {}),
           client_order_id: clientId.current,
         },
         { token: session!.token },
       );
-      onSent(r.order);
+      onSent(r.order, r.order.session_id ?? null);
     } catch (e) {
       setErr(errorText(t, e));
     } finally {
@@ -581,11 +707,24 @@ function OrderComposer({ tables, initialTable, onClose, onSent }: { tables: Tabl
       open
       wide
       onClose={onClose}
-      title={t('waiter.newOrder')}
+      title={ticket ? (ticket.title ?? t(ticket.kind === 'delivery' ? 'ticket.newDelivery' : 'ticket.newTakeaway')) : t('waiter.newOrder')}
       footer={
         <div className="grid gap-2">
           {err && <p className="text-sm text-red-700">{err}</p>}
+          {newTicket && (
+            <div className="grid gap-2 sm:grid-cols-2">
+              <input className="rounded-xl border border-stone-300 px-3 py-2" maxLength={80} placeholder={t('ticket.name')} aria-label={t('ticket.name')} value={cust.name} onChange={(e) => setCust({ ...cust, name: e.target.value })} />
+              <input className="font-num rounded-xl border border-stone-300 px-3 py-2" inputMode="tel" maxLength={20} placeholder={t('ticket.phone')} aria-label={t('ticket.phone')} value={cust.phone} onChange={(e) => setCust({ ...cust, phone: e.target.value.replace(/[^0-9+\- ]/g, '') })} />
+              {ticket.kind === 'delivery' && (
+                <input className="rounded-xl border border-stone-300 px-3 py-2 sm:col-span-2" maxLength={300} placeholder={t('ticket.address')} aria-label={t('ticket.address')} value={cust.address} onChange={(e) => setCust({ ...cust, address: e.target.value })} />
+              )}
+              {deliveryMissing && <p className="text-xs text-amber-700 sm:col-span-2">{t('ticket.deliveryNeeds')}</p>}
+            </div>
+          )}
           <div className="flex items-center gap-3">
+            {ticket ? (
+              <Badge color={ticket.kind === 'delivery' ? 'violet' : 'blue'}>{t(ticket.kind === 'delivery' ? 'ticket.delivery' : 'ticket.takeaway')}</Badge>
+            ) : (
             <Select value={tableId} onChange={(e) => setTableId(e.target.value)} className="max-w-48">
               <option value="" disabled={!takeawayAllowed}>
                 {takeawayAllowed ? t('kitchen.takeaway') : t('waiter.pickTable')}
@@ -596,8 +735,9 @@ function OrderComposer({ tables, initialTable, onClose, onSent }: { tables: Tabl
                 </option>
               ))}
             </Select>
+            )}
             <Money paisa={total} className="ms-auto text-lg font-semibold" />
-            <Button disabled={busy || !lines.length || (!tableId && !takeawayAllowed)} onClick={send}>
+            <Button disabled={busy || !lines.length || (!ticket && !tableId && !takeawayAllowed) || !!deliveryMissing} onClick={send}>
               {busy ? <Spinner /> : <Icon name="check" />} {t('waiter.send')}
             </Button>
           </div>

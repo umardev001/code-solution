@@ -110,6 +110,7 @@ class QrMenuServer(val config: ServerConfig, platform: Platform) {
         scope = CoroutineScope(SupervisorJob() + dispatcher)
         ctx = Ctx(db, clock, config, Crypto.loadSecret(if (config.inMemory) null else config.dataDir), Hub(clock), platform, dispatcher)
         ctx.printer = PrintQueue(ctx)
+        runBlocking(dispatcher) { License.touch(ctx) }
         val created = runBlocking(dispatcher) { Seed.ensureOwner(ctx) }
         if (created && config.logger) log("[qrmenu] First start: created user \"Owner\" with PIN 1234. Change it in Admin > Staff.")
     }
@@ -159,16 +160,26 @@ class QrMenuServer(val config: ServerConfig, platform: Platform) {
         if (p["typ"] != "cust") throw ApiError("UNAUTHORIZED", "Scan the table QR code first")
         val table = Tables.getTableRow(ctx.db, p.str("tid")) ?: throw ApiError("SESSION_CLOSED", "This table no longer exists. Please scan the QR again.")
         var session: Map<String, Any?>? = null
+        var tableNow = table
         val sid = p.strOrNull("sid")
         if (sid != null) {
             session = Tables.getSessionRow(ctx.db, sid)
+            // table merged into another one: the phones follow the session they were merged into
+            var hops = 0
+            while (session != null && session["status"] == "closed" && session["merged_into"] != null && hops < 5) {
+                session = Tables.getSessionRow(ctx.db, session.str("merged_into"))
+                hops++
+            }
             if (session == null || session["status"] == "closed") throw ApiError("SESSION_CLOSED", "This table session has ended. Please scan the QR again.")
+            // table transferred: the session (and the phones) moved to another table
+            val st = session.strOrNull("table_id")
+            if (st != null && st != table["id"]) tableNow = Tables.getTableRow(ctx.db, st) ?: table
         } else {
             if (Tables.sessionClosedSince(ctx.db, table.str("id"), p.long("iat"))) throw ApiError("SESSION_CLOSED", "This table session has ended. Please scan the QR again.")
             val current = table.strOrNull("current_session_id")?.let { Tables.getSessionRow(ctx.db, it) }
             if (current != null && current["status"] != "closed") session = current
         }
-        return CustomerAuth(table, session, p)
+        return CustomerAuth(tableNow, session, p)
     }
 
     private fun authenticate(ep: Endpoint, authorization: String?): Pair<StaffAuth?, CustomerAuth?> {
@@ -199,7 +210,7 @@ class QrMenuServer(val config: ServerConfig, platform: Platform) {
 
     private fun refinements(ep: Endpoint, where: String, v: JMap): List<Pair<String, String>> {
         val out = ArrayList<Pair<String, String>>()
-        if (where == "query" && (ep.id == "reportSummary" || ep.id == "reportItems")) {
+        if (where == "query" && (ep.id.startsWith("report") || ep.id == "adminAudit")) {
             for (k in listOf("from", "to")) {
                 val s = v.strOrNull(k) ?: continue
                 if (ISO_DATE.matches(s) && !realDate(s)) out.add(k to "not a real date")

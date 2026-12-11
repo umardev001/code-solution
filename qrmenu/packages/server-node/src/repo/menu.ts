@@ -9,6 +9,7 @@ export interface CategoryRow {
   sort: number;
   active: number;
   printer_id: string | null;
+  station: string;
   created_at: number;
   updated_at: number;
 }
@@ -57,6 +58,7 @@ export function toCategory(r: CategoryRow, lang: Lang = 'en'): Category {
     sort: r.sort,
     active: bool(r.active),
     printer_id: r.printer_id,
+    station: r.station,
   };
 }
 

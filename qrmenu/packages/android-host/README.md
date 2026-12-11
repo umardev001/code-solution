@@ -86,6 +86,13 @@ Server tab par **"Phone setup"** checklist hai. Xiaomi, Oppo, Vivo, Realme aur I
 | Bluetooth Classic SPP ESC/POS (Section 12) | `AndroidPlatform.sendBluetooth`: SPP UUID, connect timeout, insecure RFCOMM fallback, 512-byte chunks. Android 12+ par `BLUETOOTH_CONNECT` |
 | LAN printer (TCP 9100) | `server/print` (PC jaisa) |
 
+## License (Phase 5)
+
+- Device code = `"android:" + ANDROID_ID` ka SHA-256 hash (`QRM-XXXX-XXXX-XXXX`), Admin → License par.
+- Yeh server **Lite** aur **Pro** dono license leta hai (PC server sirf Pro).
+- Signature check plain Kotlin Ed25519 se (`server/.../core/Ed25519.kt`, RFC 8032 ke test vectors `jvm` tests mein), is liye purane Android par bhi chalta hai.
+- Public key `contract.json` ke `license` hisse se aati hai: `license-tool keygen` ke baad `npx tsx packages/android-host/scripts/export-resources.ts` chalayein aur APK dobara banayein.
+
 ## Single-device mode
 
 Ek hi tablet par **Server**, **Admin**, **Kitchen** aur **Cashier** tabs hain. Har tab apni WebView mein chalta hai, is liye Cashier khula ho tab bhi Kitchen ko naye order milte rehte hain.

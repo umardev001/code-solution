@@ -4,7 +4,7 @@ import { kitchenTimerLevel, pickLang, type Category, type Item, type Order, type
 import { api } from '../../lib/api';
 import { useAuth } from '../../lib/auth';
 import { errorText, useI18n, type TKey } from '../../lib/i18n';
-import { useNow, useToast, useWakeLock } from '../../lib/hooks';
+import { useNow, useStored, useToast, useWakeLock } from '../../lib/hooks';
 import { audioReady, autoUnlockAudio, beep, notify, unlockAudio } from '../../lib/sound';
 import { orderPlace, useStaffFeed } from '../../lib/staffFeed';
 import { StaffShell } from '../../components/StaffShell';
@@ -27,6 +27,15 @@ export function KitchenBoard() {
   }, []);
   const [stockOpen, setStockOpen] = useState(false);
   const [busy, setBusy] = useState<string | null>(null);
+  const [stations, setStations] = useState<string[]>([]);
+  const [station, setStation] = useStored<string>('qrmenu.kitchen.station', '');
+  useEffect(() => {
+    if (!session) return;
+    api
+      .get<{ stations: string[] }>('/stations', { token: session.token })
+      .then((r) => setStations(r.stations))
+      .catch(() => undefined);
+  }, [session]);
   const loadedAt = useRef(Date.now());
   const now = useNow(10_000);
   useWakeLock(true);
@@ -35,7 +44,8 @@ export function KitchenBoard() {
     statuses: 'new,preparing,ready',
     deviceName: `Kitchen screen (${session?.user.name ?? ''})`,
     onEvent: (e) => {
-      if ((e.type === 'order.created' || e.type === 'order.updated') && (e.data as Order).status === 'new') {
+      const forMe = (o: Order) => !station || o.items.some((li) => !li.cancelled && li.station === station);
+      if ((e.type === 'order.created' || e.type === 'order.updated') && (e.data as Order).status === 'new' && forMe(e.data as Order)) {
         beep('order');
         const o = e.data as Order;
         notify(t('kitchen.title'), `${t('common.table')} ${o.table_label ?? ''} · #${o.day_no}`);
@@ -45,15 +55,29 @@ export function KitchenBoard() {
 
   const byStatus = useMemo(() => {
     const m: Record<string, Order[]> = { new: [], preparing: [], ready: [] };
-    for (const o of feed.orders) if (m[o.status]) m[o.status].push(o);
+    for (const o of feed.orders) if (m[o.status] && (!station || o.items.some((li) => !li.cancelled && li.station === station))) m[o.status].push(o);
     for (const k of Object.keys(m)) m[k].sort((a, b) => (a.accepted_at ?? a.created_at) - (b.accepted_at ?? b.created_at));
     return m;
-  }, [feed.orders]);
+  }, [feed.orders, station]);
 
   const setStatus = async (o: Order, status: 'preparing' | 'ready') => {
     setBusy(o.id);
     try {
       const r = await api.patch<{ order: Order }>(`/orders/${o.id}/status`, { status }, { token: session!.token });
+      feed.upsertOrder(r.order);
+    } catch (e) {
+      show(errorText(t, e), 'error');
+      feed.reload();
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  /** item-level KDS: tick one item ready (the order follows: first tick = preparing, all ticked = ready) */
+  const tickItem = async (o: Order, itemId: string, ready: boolean) => {
+    setBusy(o.id);
+    try {
+      const r = await api.patch<{ order: Order }>(`/orders/${o.id}/items/${itemId}`, { ready }, { token: session!.token });
       feed.upsertOrder(r.order);
     } catch (e) {
       show(errorText(t, e), 'error');
@@ -70,6 +94,21 @@ export function KitchenBoard() {
       live={feed.live}
       actions={
         <>
+          {stations.length > 0 && (
+            <select
+              value={station}
+              onChange={(e) => setStation(e.target.value)}
+              aria-label={t('kds.station')}
+              className="rounded-xl border-0 bg-stone-800 px-3 py-1.5 text-sm font-medium text-stone-100"
+            >
+              <option value="">{t('kds.allStations')}</option>
+              {stations.map((x) => (
+                <option key={x} value={x}>
+                  {x}
+                </option>
+              ))}
+            </select>
+          )}
           <button
             onClick={async () => setSoundOn(await unlockAudio())}
             className={cx('flex items-center gap-2 rounded-xl px-3 py-1.5 text-sm font-medium', soundOn ? 'bg-emerald-700/40 text-emerald-200' : 'animate-pulse bg-amber-500 text-stone-900')}
@@ -100,7 +139,17 @@ export function KitchenBoard() {
               <div className="flex flex-1 flex-col gap-3 overflow-y-auto p-3">
                 {byStatus[col.status].length === 0 && <p className="py-10 text-center text-stone-500">{t('kitchen.empty')}</p>}
                 {byStatus[col.status].map((o) => (
-                  <OrderCard key={o.id} order={o} now={now} fresh={o.created_at > loadedAt.current && o.status === 'new'} accent={col.accent} busy={busy === o.id} onStatus={(s) => setStatus(o, s)} />
+                  <OrderCard
+                    key={o.id}
+                    order={o}
+                    now={now}
+                    station={station}
+                    fresh={o.created_at > loadedAt.current && o.status === 'new'}
+                    accent={col.accent}
+                    busy={busy === o.id}
+                    onStatus={(s) => setStatus(o, s)}
+                    onItem={(id, ready) => tickItem(o, id, ready)}
+                  />
                 ))}
               </div>
             </section>
@@ -112,7 +161,26 @@ export function KitchenBoard() {
   );
 }
 
-function OrderCard({ order: o, now, fresh, accent, busy, onStatus }: { order: Order; now: number; fresh: boolean; accent: string; busy: boolean; onStatus: (s: 'preparing' | 'ready') => void }) {
+function OrderCard({
+  order: o,
+  now,
+  station,
+  fresh,
+  accent,
+  busy,
+  onStatus,
+  onItem,
+}: {
+  order: Order;
+  now: number;
+  station: string;
+  fresh: boolean;
+  accent: string;
+  busy: boolean;
+  onStatus: (s: 'preparing' | 'ready') => void;
+  onItem: (itemId: string, ready: boolean) => void;
+}) {
+  const tickable = o.status === 'new' || o.status === 'preparing' || o.status === 'ready';
   const { t, lang } = useI18n();
   const since = o.accepted_at ?? o.created_at;
   const mins = Math.max(0, Math.floor((now - since) / 60_000));
@@ -140,11 +208,29 @@ function OrderCard({ order: o, now, fresh, accent, busy, onStatus }: { order: Or
           </div>
         </div>
       </div>
-      <ul className="mt-2 space-y-1 px-3">
+      <ul className="mt-2 space-y-1 px-3" title={tickable ? t('kds.itemReady') : undefined}>
         {o.items.map((li) => (
-          <li key={li.id} className={cx('text-[15px]', li.cancelled && 'text-stone-400 line-through')}>
-            <span className="font-num me-1 inline-block min-w-7 rounded bg-stone-900 px-1.5 text-center font-bold text-white">{li.qty}</span>
-            <span className="font-medium">{pickLang(li.name_en, li.name_ur, lang)}</span>
+          <li
+            key={li.id}
+            onClick={tickable && !li.cancelled && !busy ? () => onItem(li.id, !li.ready_at) : undefined}
+            className={cx(
+              'rounded-lg px-1 text-[15px]',
+              li.cancelled && 'text-stone-400 line-through',
+              tickable && !li.cancelled && 'cursor-pointer select-none hover:bg-stone-50',
+              !!li.ready_at && !li.cancelled && 'bg-emerald-50 text-emerald-900',
+              station && li.station !== station && 'opacity-40',
+            )}
+          >
+            {!!li.ready_at && !li.cancelled ? (
+              <span className="me-1 inline-block min-w-7 rounded bg-emerald-600 px-1.5 text-center font-bold text-white">✓</span>
+            ) : (
+              <span className="font-num me-1 inline-block min-w-7 rounded bg-stone-900 px-1.5 text-center font-bold text-white">{li.qty}</span>
+            )}
+            <span className={cx('font-medium', !!li.ready_at && !li.cancelled && 'line-through decoration-emerald-600/60')}>
+              {!!li.ready_at && !li.cancelled && <span className="font-num">{li.qty}× </span>}
+              {pickLang(li.name_en, li.name_ur, lang)}
+            </span>
+            {li.station && !station && <span className="ms-1 rounded bg-stone-100 px-1 text-[10px] uppercase text-stone-500">{li.station}</span>}
             {li.variant && <span className="text-stone-600"> · {pickLang(li.variant.name_en, li.variant.name_ur, lang)}</span>}
             {li.addons.map((a) => (
               <div key={a.id} className="ms-9 text-sm text-stone-600">

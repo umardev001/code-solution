@@ -42,6 +42,8 @@ object Contract {
     val itemTags: List<String> by lazy { json.list("itemTags").map { it as String } }
     val limits: JMap by lazy { json.map("limits") }
     val backup: JMap by lazy { json.map("backup") }
+    /** license public key (may be empty: trial only), key prefix, trial days */
+    val license: JMap by lazy { json.map("license") }
 
     val endpoints: List<Endpoint> by lazy {
         json.list("endpoints").map { e ->

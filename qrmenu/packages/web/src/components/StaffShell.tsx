@@ -4,6 +4,7 @@ import { Link, useLocation } from 'react-router';
 import { useAuth } from '../lib/auth';
 import { useHostStatus } from '../lib/hostStatus';
 import { useI18n, type TKey } from '../lib/i18n';
+import { useLicense } from '../lib/license';
 import type { LiveStatus } from '../lib/live';
 import { nativeApp } from '../lib/sound';
 import { cx, Icon, LangButton, LiveDot } from './ui';
@@ -56,6 +57,7 @@ export function StaffShell({ title, live, actions, children, dark, nav }: { titl
         </div>
       </header>
       <HostWarning />
+      <LicenseBanner />
       <div className="flex-1">{children}</div>
     </div>
   );
@@ -76,6 +78,37 @@ function HostWarning() {
       {lines.map((l) => (
         <p key={l}>⚠ {l}</p>
       ))}
+    </div>
+  );
+}
+
+/** Trial days left / license ending / over (spec Phase 5: licensing + trial). */
+function LicenseBanner() {
+  const { session, can } = useAuth();
+  const lic = useLicense(session?.token ?? null);
+  const { t } = useI18n();
+  if (!lic) return null;
+  const owner = can('backup.manage');
+  let text: string | null = null;
+  let red = false;
+  if (!lic.can_order) {
+    text = t('lic.bannerExpired');
+    red = true;
+  } else if (lic.status === 'trial' && lic.days_left !== null) {
+    text = t(owner ? 'lic.bannerTrialOwner' : 'lic.bannerTrial', { n: lic.days_left });
+    red = lic.days_left <= 3;
+  } else if (lic.status === 'active' && lic.days_left !== null && lic.days_left <= 14) {
+    text = t('lic.bannerEnding', { n: lic.days_left });
+  }
+  if (!text) return null;
+  return (
+    <div role={red ? 'alert' : 'status'} className={cx('no-print flex items-center gap-3 px-4 py-1.5 text-sm font-medium', red ? 'bg-red-600 text-white' : 'bg-amber-100 text-amber-950')}>
+      <span className="min-w-0 flex-1">{text}</span>
+      {owner && (
+        <Link to="/admin/license" className={cx('shrink-0 rounded-lg px-2 py-0.5 font-semibold underline', red ? 'hover:bg-red-700' : 'hover:bg-amber-200')}>
+          {t('lic.title')} →
+        </Link>
+      )}
     </div>
   );
 }

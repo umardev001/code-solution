@@ -2,15 +2,18 @@ package com.ironicxsoft.qrmenu.server.routes
 
 import com.ironicxsoft.qrmenu.server.Ctx
 import com.ironicxsoft.qrmenu.server.Emit
+import com.ironicxsoft.qrmenu.server.License
 import com.ironicxsoft.qrmenu.server.core.ApiError
 import com.ironicxsoft.qrmenu.server.core.Contract
 import com.ironicxsoft.qrmenu.server.core.Crypto
 import com.ironicxsoft.qrmenu.server.core.Limits
 import com.ironicxsoft.qrmenu.server.core.Row
 import com.ironicxsoft.qrmenu.server.core.Rules
+import com.ironicxsoft.qrmenu.server.core.asMap
 import com.ironicxsoft.qrmenu.server.core.bool
 import com.ironicxsoft.qrmenu.server.core.list
 import com.ironicxsoft.qrmenu.server.core.long
+import com.ironicxsoft.qrmenu.server.core.map
 import com.ironicxsoft.qrmenu.server.core.notFound
 import com.ironicxsoft.qrmenu.server.core.obj
 import com.ironicxsoft.qrmenu.server.core.str
@@ -49,6 +52,29 @@ object StaffRoutes {
         if (Orders.sessionHasBillableOrActive(ctx.db, sessionId)) return null
         return Tables.closeSessionRow(ctx, s, userId)
     }
+
+    /** A paid takeaway / delivery ticket closes once all its food is handed over. */
+    private fun closePaidTicket(ctx: Ctx, sessionId: String?, userId: String): Row? {
+        if (sessionId == null) return null
+        val s = Tables.getSessionRow(ctx.db, sessionId) ?: return null
+        if (s["kind"] == "dine_in" || s["status"] == "closed") return null
+        val bill = Bills.activeBillForSession(ctx.db, sessionId) ?: return null
+        if (bill["status"] != "paid") return null
+        if (Orders.sessionActiveOrderCount(ctx.db, sessionId) > 0) return null
+        return Tables.closeSessionRow(ctx, s, userId)
+    }
+
+    /** Events after a transfer / merge: every moved order (new table label on the kitchen), both tables, bill. */
+    private fun moveAfter(ctx: Ctx, sessionId: String, fromTableId: String, toTableId: String) {
+        for (r in ctx.db.all("SELECT id FROM orders WHERE session_id = ?", sessionId)) Emit.order(ctx, r.str("id"), "order.updated")
+        Emit.session(ctx, sessionId)
+        Emit.table(ctx, fromTableId)
+        Emit.table(ctx, toTableId)
+        Bills.activeBillForSession(ctx.db, sessionId)?.let { Emit.bill(ctx, it.str("id")) }
+    }
+
+    private fun startOfToday(): Long =
+        java.time.LocalDate.now().atStartOfDay(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli()
 
     val handlers: Map<String, Handler> = mapOf(
         // ---------------- auth ----------------
@@ -103,8 +129,63 @@ object StaffRoutes {
                 row
             }
             Emit.session(ctx, closed.str("id"))
-            Emit.table(ctx, closed.str("table_id"))
-            obj("session" to Tables.toSession(closed), "table" to Tables.getTable(ctx.db, closed.str("table_id")))
+            Emit.table(ctx, closed.strOrNull("table_id"))
+            obj("session" to Tables.toSession(closed), "table" to closed.strOrNull("table_id")?.let { Tables.getTable(ctx.db, it) })
+        },
+
+        "tableTransfer" to { a ->
+            val ctx = a.ctx
+            val staff = a.requireStaff()
+            val from = Tables.getTableRow(ctx.db, a.p("id")) ?: throw notFound("Table")
+            val to = Tables.getTableRow(ctx.db, a.b.str("to_table_id")) ?: throw notFound("Table")
+            val r = ctx.db.tx {
+                val res = Tables.transferSession(ctx, from, to)
+                Misc.audit(ctx, staff.id, "table.transfer", "session", res.session.str("id"), obj("from" to from["label"], "to" to to["label"], "orders" to res.moved))
+                res
+            }
+            moveAfter(ctx, r.session.str("id"), from.str("id"), to.str("id"))
+            obj(
+                "session" to Tables.toSession(r.session),
+                "from_table" to Tables.getTable(ctx.db, from.str("id")),
+                "to_table" to Tables.getTable(ctx.db, to.str("id")),
+                "moved_orders" to r.moved,
+            )
+        },
+
+        "tableMerge" to { a ->
+            val ctx = a.ctx
+            val staff = a.requireStaff()
+            val from = Tables.getTableRow(ctx.db, a.p("id")) ?: throw notFound("Table")
+            val into = Tables.getTableRow(ctx.db, a.b.str("into_table_id")) ?: throw notFound("Table")
+            val r = ctx.db.tx {
+                val res = Tables.mergeSessions(ctx, from, into, staff.id)
+                Misc.audit(
+                    ctx, staff.id, "table.merge", "session", res.target.str("id"),
+                    obj("from" to from["label"], "into" to into["label"], "orders" to res.moved, "closed_session" to res.source["id"]),
+                )
+                res
+            }
+            // customer phones of the merged table now follow the other session
+            ctx.hub.moveSession(r.source.str("id"), r.target.str("id"))
+            Emit.session(ctx, r.source.str("id"))
+            moveAfter(ctx, r.target.str("id"), from.str("id"), into.str("id"))
+            obj(
+                "session" to Tables.toSession(r.target),
+                "from_table" to Tables.getTable(ctx.db, from.str("id")),
+                "to_table" to Tables.getTable(ctx.db, into.str("id")),
+                "moved_orders" to r.moved,
+            )
+        },
+
+        "sessionsList" to { a ->
+            val ctx = a.ctx
+            val kinds = when (val k = a.query.strOrNull("kind")) {
+                "takeaway", "delivery", "dine_in" -> listOf(k)
+                "all" -> listOf("dine_in", "takeaway", "delivery")
+                else -> listOf("takeaway", "delivery")
+            }
+            val since = if (a.query["status"] == "today") (Misc.currentBusinessDay(ctx.db)?.long("opened_at") ?: startOfToday()) else null
+            obj("sessions" to Tables.listSessionSummaries(ctx.db, kinds, since))
         },
 
         // ---------------- orders ----------------
@@ -131,6 +212,9 @@ object StaffRoutes {
                 if (q.containsKey("since")) { where.add("updated_at > ?"); args.add(q["since"]) }
                 q.strOrNull("session_id")?.takeIf { it.isNotEmpty() }?.let { where.add("session_id = ?"); args.add(it) }
                 q.strOrNull("table_id")?.takeIf { it.isNotEmpty() }?.let { where.add("table_id = ?"); args.add(it) }
+                q.strOrNull("station")?.takeIf { it.isNotEmpty() }?.let {
+                    where.add("id IN (SELECT order_id FROM order_items WHERE station = ? COLLATE NOCASE)"); args.add(it)
+                }
                 args.add(q["limit"] ?: 300L)
                 // newest N, returned oldest first (kitchen reads top to bottom)
                 val rows = ctx.db.all(
@@ -149,9 +233,10 @@ object StaffRoutes {
             val ctx = a.ctx
             val o = loadOrderOr404(ctx, a.p("id"))
             if (o["status"] != "pending_approval") throw ApiError("INVALID_STATUS_TRANSITION", "Order is ${o["status"]}, not waiting for approval")
+            val staff = a.requireStaff()
             val now = ctx.clock.now()
             ctx.db.tx {
-                ctx.db.run("UPDATE orders SET status = 'new', accepted_at = ?, updated_at = ? WHERE id = ?", now, now, o["id"])
+                ctx.db.run("UPDATE orders SET status = 'new', accepted_at = ?, accepted_by = ?, updated_at = ? WHERE id = ?", now, staff.id, now, o["id"])
                 Jobs.queueKots(ctx, o.str("id"))
             }
             ctx.printer.kick()
@@ -191,12 +276,28 @@ object StaffRoutes {
             } else {
                 if (!Rules.canTransition(from, target)) throw ApiError("INVALID_STATUS_TRANSITION", "Cannot change $from to $target", obj("from" to from, "to" to target))
                 val now = ctx.clock.now()
-                when (target) {
-                    "preparing" -> ctx.db.run("UPDATE orders SET status = 'preparing', ready_at = NULL, updated_at = ? WHERE id = ?", now, o["id"])
-                    "ready" -> ctx.db.run("UPDATE orders SET status = 'ready', ready_at = ?, updated_at = ? WHERE id = ?", now, now, o["id"])
-                    "served" -> ctx.db.run("UPDATE orders SET status = 'served', served_at = ?, updated_at = ? WHERE id = ?", now, now, o["id"])
+                val closed = ctx.db.tx {
+                    when (target) {
+                        "preparing" -> {
+                            ctx.db.run("UPDATE orders SET status = 'preparing', ready_at = NULL, updated_at = ? WHERE id = ?", now, o["id"])
+                            // back from "ready": the item ticks go too
+                            if (from == "ready") ctx.db.run("UPDATE order_items SET ready_at = NULL WHERE order_id = ?", o["id"])
+                            null
+                        }
+                        "ready" -> {
+                            ctx.db.run("UPDATE orders SET status = 'ready', ready_at = ?, updated_at = ? WHERE id = ?", now, now, o["id"])
+                            ctx.db.run("UPDATE order_items SET ready_at = ? WHERE order_id = ? AND ready_at IS NULL AND cancelled = 0", now, o["id"])
+                            null
+                        }
+                        else -> {
+                            ctx.db.run("UPDATE orders SET status = 'served', served_at = ?, served_by = ?, updated_at = ? WHERE id = ?", now, staff.id, now, o["id"])
+                            closePaidTicket(ctx, o.strOrNull("session_id"), staff.id)
+                        }
+                    }
                 }
                 Emit.order(ctx, o.str("id"), "order.updated")
+                if (closed != null) Emit.session(ctx, closed.str("id"))
+                else if (o["session_id"] != null && o["table_id"] == null) Emit.session(ctx, o.strOrNull("session_id"))
                 Emit.table(ctx, o.strOrNull("table_id"))
                 obj("order" to Orders.getOrder(ctx.db, o.str("id")))
             }
@@ -213,17 +314,89 @@ object StaffRoutes {
             val now = ctx.clock.now()
             val reason = a.b.str("reason")
             var billId: String? = null
+            val kotSent = from in listOf("new", "preparing", "ready")
             val closed = ctx.db.tx {
+                val before = Orders.getOrder(ctx.db, o.str("id"))!!
                 ctx.db.run("UPDATE orders SET status = 'cancelled', cancel_reason = ?, cancelled_by = ?, updated_at = ? WHERE id = ?", reason, staff.id, now, o["id"])
-                Misc.audit(ctx, staff.id, "order.cancel", "order", o.str("id"), obj("reason" to reason, "from_status" to from, "day_no" to o["day_no"]))
+                Misc.audit(ctx, staff.id, "order.cancel", "order", o.str("id"), obj("reason" to reason, "from_status" to from, "day_no" to o["day_no"], "amount" to before["total"]))
+                // the kitchen already has the KOT: tell it to stop (spec Section 12, CANCEL KOT)
+                if (kotSent) Jobs.queueKots(ctx, o.str("id"), "CANCEL", before.list("items").map { it.asMap() }.filter { it["cancelled"] != true })
                 o.strOrNull("session_id")?.let { billId = BillingRoutes.refreshOpenBill(ctx, it, staff.id) }
                 closeEmptySession(ctx, o.strOrNull("session_id"), staff.id)
             }
+            ctx.printer.kick()
             billId?.let { Emit.bill(ctx, it) }
             Emit.order(ctx, o.str("id"), "order.cancelled")
             if (closed != null) Emit.session(ctx, closed.str("id"))
             Emit.table(ctx, o.strOrNull("table_id"))
             obj("order" to Orders.getOrder(ctx.db, o.str("id")))
+        },
+
+        "orderItemReady" to { a ->
+            val ctx = a.ctx
+            val o = loadOrderOr404(ctx, a.p("id"))
+            val item = Orders.getOrderItemRow(ctx.db, o.str("id"), a.p("item_id")) ?: throw notFound("Order item")
+            if (item.bool("cancelled")) throw ApiError("CONFLICT", "This item was cancelled")
+            val st = o.str("status")
+            if (st !in listOf("new", "preparing", "ready")) throw ApiError("INVALID_STATUS_TRANSITION", "The order is $st", obj("status" to st))
+            val now = ctx.clock.now()
+            val ready = a.b["ready"] == true
+            ctx.db.tx {
+                ctx.db.run("UPDATE order_items SET ready_at = ? WHERE id = ?", if (ready) (item["ready_at"] ?: now) else null, item["id"])
+                Orders.syncOrderWithItems(ctx, Orders.getOrderRow(ctx.db, o.str("id"))!!)
+            }
+            Emit.order(ctx, o.str("id"), "order.updated")
+            Emit.table(ctx, o.strOrNull("table_id"))
+            if (o["session_id"] != null && o["table_id"] == null) Emit.session(ctx, o.strOrNull("session_id"))
+            obj("order" to Orders.getOrder(ctx.db, o.str("id")))
+        },
+
+        "orderItemCancel" to { a ->
+            val ctx = a.ctx
+            val staff = a.requireStaff()
+            val o = loadOrderOr404(ctx, a.p("id"))
+            val oid = o.str("id")
+            val item = Orders.getOrderItemRow(ctx.db, oid, a.p("item_id")) ?: throw notFound("Order item")
+            if (item.bool("cancelled")) throw ApiError("CONFLICT", "This item is already cancelled")
+            val st = o.str("status")
+            if (st !in listOf("pending_approval", "new", "preparing", "ready")) throw ApiError("INVALID_STATUS_TRANSITION", "An item of a $st order cannot be cancelled")
+            if (!Rules.canCancel(staff.role, st)) throw ApiError("FORBIDDEN", "Only a Manager or Owner can cancel after cooking started")
+            BillingRoutes.assertBillChangeable(ctx, o.strOrNull("session_id"))
+            val left = ctx.db.long("SELECT COUNT(*) n FROM order_items WHERE order_id = ? AND cancelled = 0", oid)
+            val now = ctx.clock.now()
+            val reason = a.b.str("reason")
+            val kotSent = st in listOf("new", "preparing", "ready")
+            var billId: String? = null
+            val closed = ctx.db.tx {
+                ctx.db.run("UPDATE order_items SET cancelled = 1, cancel_reason = ?, cancelled_by = ?, cancelled_at = ? WHERE id = ?", reason, staff.id, now, item["id"])
+                Misc.audit(
+                    ctx, staff.id, "order.item_cancel", "order", oid,
+                    obj("reason" to reason, "item" to item["name_snapshot"], "qty" to item["qty"], "amount" to item["line_total"], "from_status" to st, "day_no" to o["day_no"]),
+                )
+                if (kotSent) Jobs.queueKots(ctx, oid, "CANCEL", listOf(Orders.toOrderItem(Orders.getOrderItemRow(ctx.db, oid, item.str("id"))!!)))
+                if (left <= 1) {
+                    // last item gone: the whole order is cancelled
+                    ctx.db.run("UPDATE orders SET status = 'cancelled', cancel_reason = ?, cancelled_by = ?, updated_at = ? WHERE id = ?", reason, staff.id, now, oid)
+                } else if (kotSent) {
+                    Orders.syncOrderWithItems(ctx, Orders.getOrderRow(ctx.db, oid)!!)
+                } else {
+                    ctx.db.run("UPDATE orders SET updated_at = ? WHERE id = ?", now, oid)
+                }
+                o.strOrNull("session_id")?.let { sid -> billId = BillingRoutes.refreshOpenBill(ctx, sid, staff.id) }
+                if (left <= 1) closeEmptySession(ctx, o.strOrNull("session_id"), staff.id) else null
+            }
+            ctx.printer.kick()
+            billId?.let { Emit.bill(ctx, it) }
+            Emit.order(ctx, oid, if (left <= 1) "order.cancelled" else "order.updated")
+            if (closed != null) Emit.session(ctx, closed.str("id"))
+            else if (o["session_id"] != null && o["table_id"] == null) Emit.session(ctx, o.strOrNull("session_id"))
+            Emit.table(ctx, o.strOrNull("table_id"))
+            obj("order" to Orders.getOrder(ctx.db, oid))
+        },
+
+        "stationsList" to { a ->
+            val rows = a.ctx.db.all("SELECT DISTINCT station FROM categories WHERE station <> '' ORDER BY station COLLATE NOCASE")
+            obj("stations" to rows.map { it.str("station") })
         },
 
         // ---------------- calls ----------------
@@ -280,21 +453,49 @@ object StaffRoutes {
         val staff = a.requireStaff()
         val body = a.b
         val tableId = body.strOrNull("table_id")
-        val type = body.strOrNull("type") ?: if (tableId != null) "dine_in" else "takeaway"
+        // an open takeaway / delivery ticket gets more food
+        val ticketId = body.strOrNull("session_id")
+        val ticket = ticketId?.let { Tables.getSessionRow(ctx.db, it) }
+        if (ticketId != null) {
+            if (ticket == null) throw notFound("Session")
+            if (ticket["kind"] == "dine_in") throw ApiError("VALIDATION_ERROR", "session_id is for takeaway / delivery tickets; use table_id", obj("field" to "session_id"))
+            if (tableId != null) throw ApiError("VALIDATION_ERROR", "A takeaway / delivery ticket has no table", obj("field" to "table_id"))
+            val t = body.strOrNull("type")
+            if (t != null && t != ticket["kind"]) throw ApiError("VALIDATION_ERROR", "This ticket is ${ticket["kind"]}", obj("field" to "type"))
+            if (ticket["status"] == "closed") throw ApiError("SESSION_CLOSED", "This ticket is already closed")
+            if (ticket["status"] != "open") throw ApiError("SESSION_CLOSED", "The bill of this ticket is already made")
+        }
+        val type = ticket?.strOrNull("kind") ?: body.strOrNull("type") ?: if (tableId != null) "dine_in" else "takeaway"
         if (type == "dine_in" && tableId == null) throw ApiError("VALIDATION_ERROR", "Dine-in order needs a table", obj("field" to "table_id"))
+        if (type != "dine_in" && tableId != null) throw ApiError("VALIDATION_ERROR", "A takeaway / delivery order has no table", obj("field" to "table_id"))
+        val customer = body.map("customer")
+        if (type == "delivery" && ticket == null && (customer.strOrNull("phone")?.trim().isNullOrEmpty() || customer.strOrNull("address")?.trim().isNullOrEmpty())) {
+            throw ApiError("VALIDATION_ERROR", "Delivery needs the customer phone and address", obj("field" to "customer"))
+        }
         val table = tableId?.let { Tables.getTableRow(ctx.db, it) }
         if (tableId != null && table == null) throw notFound("Table")
         val clientOrderId = body.strOrNull("client_order_id")
-        if (clientOrderId != null && table != null) {
-            val existing = ctx.db.get("SELECT * FROM orders WHERE table_id = ? AND client_order_id = ?", table["id"], clientOrderId)
+        if (clientOrderId != null) {
+            val existing = if (table != null) ctx.db.get("SELECT * FROM orders WHERE table_id = ? AND client_order_id = ?", table["id"], clientOrderId)
+            else ctx.db.get("SELECT * FROM orders WHERE table_id IS NULL AND client_order_id = ? AND created_by = ?", clientOrderId, staff.id)
             if (existing != null) return obj("order" to Orders.toOrders(ctx.db, listOf(existing))[0])
         }
+        License.assertCanOrder(ctx)
         val lines = Orders.priceLines(ctx.db, body.list("items"))
         var openedSession: String? = null
         val order = ctx.db.tx {
             var session: Row? = null
             var isAddon = false
-            if (table != null && type == "dine_in") {
+            if (type != "dine_in") {
+                if (ticket != null) {
+                    session = Tables.getSessionRow(ctx.db, ticket.str("id"))!!
+                    if (session["status"] != "open") throw ApiError("SESSION_CLOSED", "The bill of this ticket is already made")
+                    isAddon = Orders.sessionHasBillableOrActive(ctx.db, session.str("id"))
+                } else {
+                    session = Tables.openSession(ctx, null, null, type, customer)
+                    openedSession = session.str("id")
+                }
+            } else if (table != null) {
                 val fresh = Tables.getTableRow(ctx.db, table.str("id"))!!
                 session = fresh.strOrNull("current_session_id")?.let { Tables.getSessionRow(ctx.db, it) }
                 if (session == null || session["status"] == "closed") {

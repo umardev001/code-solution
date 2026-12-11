@@ -2,13 +2,14 @@
 import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { FastifyRequest } from 'fastify';
-import { menuUrl, randomToken, ulid, wifiQrString, type Lang } from '@qrmenu/shared';
+import { menuUrl, randomToken, ulid, wifiQrString, type Lang, type Role } from '@qrmenu/shared';
 import { hashPin } from '../auth.js';
 import type { Ctx } from '../context.js';
 import { int } from '../db.js';
 import { emitMenu, emitTable } from '../emit.js';
 import { ApiError, notFound } from '../errors.js';
 import { processItemImage, processLogo } from '../images.js';
+import { activateLicense, adminLicense, assertTablesAllowed, licenseStatus, touchLicense } from '../license.js';
 import { baseUrlFor, lanAddresses } from '../netinfo.js';
 import { qrSvg } from '../qr.js';
 import { getCategoryRow, getItem, getItemRow, listCategories, listItems, toAddon, toCategory, toVariant, type AddonRow, type VariantRow } from '../repo/menu.js';
@@ -72,8 +73,8 @@ export const adminHandlers: HandlerMap = {
     const id = ulid(now);
     const sort = body.sort ?? ((ctx.db.prepare('SELECT COALESCE(MAX(sort), 0) + 10 AS s FROM categories').get() as { s: number }).s);
     ctx.db
-      .prepare('INSERT INTO categories (id, name_en, name_ur, sort, active, printer_id, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)')
-      .run(id, body.name_en, body.name_ur ?? '', sort, int(body.active ?? true), body.printer_id ?? null, now, now);
+      .prepare('INSERT INTO categories (id, name_en, name_ur, sort, active, printer_id, station, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)')
+      .run(id, body.name_en, body.name_ur ?? '', sort, int(body.active ?? true), body.printer_id ?? null, body.station ?? '', now, now);
     menuChanged(ctx);
     emitMenu(ctx, 'menu');
     return { category: toCategory(getCategoryRow(ctx.db, id)!) };
@@ -274,6 +275,7 @@ export const adminHandlers: HandlerMap = {
 
   adminTableCreate: ({ ctx, req, body }) => {
     uniqueLabel(ctx, body.label);
+    assertTablesAllowed(ctx, 1);
     const now = ctx.clock.now();
     const id = ulid(now);
     const sort = body.sort ?? ((ctx.db.prepare('SELECT COALESCE(MAX(sort), 0) + 1 AS s FROM tables WHERE deleted_at IS NULL').get() as { s: number }).s);
@@ -431,11 +433,109 @@ export const adminHandlers: HandlerMap = {
       data_dir: ctx.config.dataDir,
       uptime_s: Math.floor((Date.now() - ctx.startedAt) / 1000),
       server_time: ctx.clock.now(),
-      license: { status: 'trial', edition: 'Pro' },
+      license: licenseStatus(ctx),
       devices,
       ws_clients: ctx.hub.clients.size,
       host: ctx.hostStatus,
     };
   },
+
+  // ---------------- audit log (Phase 5) ----------------
+  adminAudit: ({ ctx, query }) => {
+    const q = query as { from?: string; to?: string; user_id?: string; action?: string; before?: string; limit?: number };
+    const where: string[] = [];
+    const args: unknown[] = [];
+    if (q.from) {
+      where.push('a.at >= ?');
+      args.push(localDayStart(q.from));
+    }
+    if (q.to) {
+      where.push('a.at <= ?');
+      args.push(localDayEnd(q.to));
+    }
+    if (q.user_id) {
+      where.push('a.user_id = ?');
+      args.push(q.user_id);
+    }
+    if (q.action) {
+      if (q.action.endsWith('.')) {
+        where.push('a.action LIKE ?');
+        args.push(`${q.action}%`);
+      } else {
+        where.push('a.action = ?');
+        args.push(q.action);
+      }
+    }
+    if (q.before) {
+      where.push('a.id < ?');
+      args.push(q.before);
+    }
+    const limit = q.limit ?? 100;
+    const rows = ctx.db
+      .prepare(
+        `SELECT a.*, u.name user_name, u.role user_role FROM audit_log a LEFT JOIN users u ON u.id = a.user_id
+          ${where.length ? 'WHERE ' + where.join(' AND ') : ''} ORDER BY a.id DESC LIMIT ?`,
+      )
+      .all(...args, limit + 1) as {
+      id: string;
+      at: number;
+      user_id: string | null;
+      user_name: string | null;
+      user_role: Role | null;
+      action: string;
+      entity: string;
+      entity_id: string | null;
+      details_json: string;
+    }[];
+    const page = rows.slice(0, limit);
+    return {
+      entries: page.map((r) => ({
+        id: r.id,
+        at: r.at,
+        user_id: r.user_id,
+        user_name: r.user_name,
+        user_role: r.user_role,
+        action: r.action,
+        entity: r.entity,
+        entity_id: r.entity_id,
+        details: safeJson(r.details_json),
+      })),
+      next_before: rows.length > limit ? page[page.length - 1].id : null,
+    };
+  },
+
+  // ---------------- license (Phase 5) ----------------
+  licenseStatus: ({ ctx }) => {
+    touchLicense(ctx);
+    return licenseStatus(ctx);
+  },
+
+  adminLicense: ({ ctx }) => adminLicense(ctx),
+
+  adminLicenseActivate: (a) => {
+    const { ctx, body } = a;
+    const staff = requireStaff(a);
+    const p = activateLicense(ctx, body.key);
+    audit(ctx, staff.id, 'license.activate', 'license', p.id, { edition: p.edition, tables: p.tables, expires: p.expires, customer: p.customer });
+    return adminLicense(ctx);
+  },
 };
+
+function safeJson(s: string): Record<string, unknown> {
+  try {
+    const v = JSON.parse(s) as unknown;
+    return v && typeof v === 'object' && !Array.isArray(v) ? (v as Record<string, unknown>) : { value: v };
+  } catch {
+    return {};
+  }
+}
+
+function localDayStart(iso: string): number {
+  const [y, m, d] = iso.split('-').map(Number);
+  return new Date(y, m - 1, d).getTime();
+}
+function localDayEnd(iso: string): number {
+  const [y, m, d] = iso.split('-').map(Number);
+  return new Date(y, m - 1, d + 1).getTime() - 1;
+}
 

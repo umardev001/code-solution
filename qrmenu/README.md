@@ -3,14 +3,16 @@
 Offline restaurant QR ordering system: customer table par lagi QR scan karta hai, restaurant ke
 WiFi par menu khulta hai, order seedha kitchen screen par jata hai. **Internet ki zaroorat nahi.**
 
-Is repo mein **Version B (Desktop + Mobile): Phase 0, 1, 2 aur 3** aur **Version A (Mobile Only): Phase 4**
-(spec Section 14) hain. Version A mein poora server ek Android phone ke andar chalta hai: [packages/android-host](packages/android-host/README.md).
+Is repo mein **Version B (Desktop + Mobile): Phase 0, 1, 2 aur 3**, **Version A (Mobile Only): Phase 4**
+aur dono versions ke **v1 features: Phase 5** (spec Section 14) hain. Version A mein poora server ek Android phone ke andar chalta hai: [packages/android-host](packages/android-host/README.md).
 
 Version B ke phases:
 Phase 1 = QR ordering, kitchen, waiter, admin. Phase 2 = bill, discount, tax, service charge, payments,
 printing (KOT + bill, ESC/POS raster, Urdu), print queue, day open/close (Z-report), reports.
 Phase 3 = Windows tray app + installer (firewall rule), pehli dafa ka setup wizard, backups + restore,
 Staff app (Android APK), load test (200 phones).
+Phase 5 = table transfer/merge, takeaway/delivery, har item ka alag tick (KDS) + stations, CANCEL KOT,
+customer ka running bill, ghanta/staff/cancellation reports + CSV/PDF, audit log screen, licensing + 14 din ka trial.
 
 | Hissa | Kya hai |
 |---|---|
@@ -20,12 +22,14 @@ Staff app (Android APK), load test (200 phones).
 | `packages/desktop` | **Windows app** "IronicXsoft QR Menu": tray icon, server apne process mein (crash par khud restart), Windows ke saath start, installer (NSIS) + firewall rule. [README](packages/desktop/README.md) |
 | `packages/android-host` | **Version A: Android server app (Kotlin + Ktor CIO)**: wahi API contract, foreground service, web UI APK ke andar, Bluetooth printing, backups share/restore, phone setup checklist. [README](packages/android-host/README.md) |
 | `packages/staff-app` | **Staff app (Android APK)**, Capacitor: server khud dhoondti hai, screen on, vibrate, notification. [README](packages/staff-app/README.md) |
-| `tests/api-contract` | Har endpoint ke HTTP tests. Yahi tests Phase 4 mein Android (Ktor) host par bhi chalenge |
+| `packages/license-tool` | **Sirf aap ke PC ke liye**: license banane ka tool (Ed25519). Private key repo se bahar rehti hai. Neeche "Phase 5" dekhein |
+| `tests/api-contract` | Har endpoint ke HTTP tests. Yahi tests Node server aur Android (Kotlin/Ktor) host dono par chalte hain |
 | `scripts/load-test.mjs` | Load test: 200 phones, 50 orders/ghanta, 4 ghante (ya `--speed 60` se 4 minute mein) |
 | `scripts/e2e-setup.mjs` | Browser se Phase 3 flow: naya install → setup wizard → QR cards → pehla order → backup |
 | `.github/workflows/` (repo root) | `qrmenu-windows.yml` (installer .exe), `qrmenu-staff-apk.yml` (Staff APK), `qrmenu-android-host.yml` (Version A server APK + emulator par saare tests) |
 | `scripts/e2e-screenshots.mjs` | Browser (Playwright) se Phase 1 flow + screenshots + offline check |
 | `scripts/e2e-cashier.mjs` | Browser se Phase 2 flow: bill, discount, payment, printers (2 nakli printer + 1 band), day close |
+| `scripts/e2e-phase5.mjs` | Browser se Phase 5 flow: item ticks, station filter, transfer, merge, customer ka bill, takeaway + delivery, reports, audit log, license (English + Urdu) |
 | `docs/screenshots` | Customer, kitchen, waiter, cashier, admin ke screenshots, slip previews (`slip-*.png`), QR cards ka PDF |
 | `docs/phase2-full-day` | Phase 2 gate ka hisaab: poore din ke bills aur order lines CSV mein, Excel se match karne ke liye |
 | `docs/phase3-load` | Load test ke natije (JSON) |
@@ -94,7 +98,7 @@ npm test               # unit (shared + server) + API contract tests
 npm run typecheck      # saare packages
 ```
 
-Aakhri run: **211 tests pass**: shared 53, server 23, API contract 135 (90 endpoints). Contract tests apna server khud chalate hain. Kisi chalte server par chalane ke liye `API_BASE_URL=http://host:port` dein (us server par `QRMENU_TEST_API=1` hona chahiye).
+Aakhri run (Phase 5): **239 tests pass**: shared 53, server 23, API contract 163 (106 endpoints). Wahi 163 contract tests Kotlin (Android) host par bhi pass, aur Kotlin ke apne unit tests 12/12 (Ed25519 RFC 8032 vectors samet). Contract tests apna server khud chalate hain. Kisi chalte server par chalane ke liye `API_BASE_URL=http://host:port` dein (us server par `QRMENU_TEST_API=1` hona chahiye).
 
 - `tests/api-contract/specs/zz-coverage.test.ts` check karta hai ke contract ka **har endpoint** kam az kam ek test mein hit hua.
 - `08-roles.test.ts`: har staff endpoint par har ghalat role ko `FORBIDDEN`, aur bina token `UNAUTHORIZED`.
@@ -106,6 +110,7 @@ Aakhri run: **211 tests pass**: shared 53, server 23, API contract 135 (90 endpo
 - `13-full-day.test.ts`: **Phase 2 gate**, neeche dekhein.
 - `14-setup-backup.test.ts`: setup wizard, backup banana / download, din band hone par backup, doosri jagah copy, restore (aur undo), naye server par restore, kharab files.
 - `15-load.test.ts`: 200 phones join + live connection, 40 orders 10-10 ek saath: har order 3 kitchen screens par theek ek baar, 1 second ke andar.
+- `17-phase5.test.ts`: transfer (customer phone naye table par chala jata hai), merge (ek bill), takeaway/delivery tickets, item ticks + stations, item cancel + CANCEL KOT, `/public/bill`, naye reports, audit log, licensing (trial ka khatam hona, ghalat/doosre device/expired keys, tables ki limit, `license-tool` se bani key ka activate hona).
 
 Browser check (Playwright + Chromium chahiye):
 
@@ -151,8 +156,8 @@ khuli table ke saath day close.
 5. **Test-only API**: `POST /api/v1/__test__/reset` aur `POST /api/v1/__test__/clock`, sirf `QRMENU_TEST_API=1` par.
 6. **Browser rules**: browser pehle tap ke baghair awaz nahi chalne deta, isliye kitchen/waiter par "Tap to turn on sound" button hai. Screen on (Wake Lock) aur vibration sirf HTTPS / Android par chalte hain. Spec ke mutabiq iska hal Phase 3 ka Staff APK hai.
 7. Dashboard par "Sales today" = khule business day ke paid bills (discount ke baad, tax aur service charge ke saath).
-8. **Reports (Phase 2)**: summary aur items, dono CSV ke saath (UTF-8 BOM, Excel mein Urdu theek). Cashier sirf aaj ka din dekh sakta hai. Hourly, staff, cancellations reports, CANCEL KOT, `GET /public/bill` aur audit log screen spec mein v1 hain: Phase 5.
-9. **Takeaway bill** Phase 5 mein.
+8. **Reports**: summary, items (Phase 2) aur hourly, staff, cancellations (Phase 5), sab CSV ke saath (UTF-8 BOM, Excel mein Urdu theek). PDF ke liye Reports page par "Print / PDF" (browser ka "Save as PDF"). Cashier sirf aaj ka din dekh sakta hai.
+9. **Takeaway / delivery (Phase 5)**: table ke baghair session ("ticket"). Service charge sirf dine-in par. Delivery ke liye phone aur pata zaroori. Ticket ka bill bilkul table jaisa; paid ticket aakhri order "served" hote hi khud band.
 10. **Bluetooth printer** sirf Android host (Phase 4) par. PC server par Bluetooth printer save to hota hai magar uski slip "permanent error" deti hai.
 11. **Slip language** setting (`slip_lang`: both / en / ur). KOT par kabhi qeemat nahi hoti.
 12. **Phase 3 ke naye endpoints** (Android host ko bhi chahiye): `GET/POST /setup` (wizard, sirf server wale device se, ek hi dafa), `GET /admin/backup` (download), `POST /admin/restore` (file body), `GET/POST /admin/backups`, `PUT /admin/backups/folder`, `GET /admin/backups/:name`, `POST /admin/backups/:name/restore`. Owner only.
@@ -162,6 +167,13 @@ khuli table ke saath day close.
 16. `/ping` par `Access-Control-Allow-Origin: *`: Staff app ka connect page network par server dhoondta hai.
 17. **`host.status` event (Phase 4)**: Android server phone apni battery aur IP har staff screen ko bhejta hai. Battery 20% se kam ho (aur charger na laga ho), IP QR cards wale IP se alag ho, ya WiFi na ho to sab staff screens par laal banner aata hai. Staff screen connect ho to hello ke foran baad current status milta hai. `GET /system/info` mein `host`. PC server yeh event nahi bhejta. Test ke liye `POST /api/v1/__test__/host-status`.
 18. **Bluetooth printer chunna**: Android server app mein Admin → Printers → Bluetooth par is phone ke paired printers ki list aati hai (`QRMenuNative.bluetoothPrinters()`). Browser mein MAC address haath se likhna parta hai.
+19. **Phase 5 ke naye endpoints** (dono servers par): `GET /public/bill`, `PATCH /orders/:id/items/:item_id` (item ready tick), `POST /orders/:id/items/:item_id/cancel`, `GET /stations`, `POST /tables/:id/transfer`, `POST /tables/:id/merge`, `GET /sessions` (takeaway/delivery tickets), `GET /reports/hourly|staff|cancellations`, `GET /admin/audit`, `GET /license`, `GET/POST /admin/license`. Test ke liye `POST /api/v1/__test__/license-key`.
+20. **Transfer / merge**: transfer sirf khaali table par; session wahi rehta hai, is liye customer ke phone ka token naye table par chalta rehta hai (live socket bhi saath jata hai). Merge sirf doosri bethi hui table mein, aur bill banne se pehle (`BILL_EXISTS`). Merge hui table ka token bhi chalta rehta hai (naye session ki taraf jata hai).
+21. **Item-level KDS**: pehla tick = order "Preparing", saare items tick = "Ready", Ready order ka tick hataya to wapas "Preparing". Station category par set hota hai (Admin → Menu → category), aur order line par uski copy save hoti hai. Kitchen screen ek station chun sakti hai (us screen par yaad rehta hai).
+22. **Item cancel**: wahi rules jo order cancel ke (Cashier+, cooking ke baad Manager+), reason zaroori, audit log. KOT ja chuka ho to us printer par **CANCEL** KOT chhapta hai. Aakhri item cancel hua to poora order cancel.
+23. **Licensing**: key = `QRM1.` + payload (JSON) + Ed25519 signature. Device code = Windows MachineGuid / Linux machine-id / Android ID ka SHA-256 hash (`QRM-XXXX-XXXX-XXXX`). Trial 14 din, `settings.license_json` mein. Ghadi peeche karne se trial nahi barhta (server sab se aage wala waqt yaad rakhta hai). License apni aakhri tareekh ke UTC din ke aakhir tak chalta hai. PC server sirf **Pro** license leta hai; Android server **Lite** aur **Pro** dono. Trial/license khatam: naye order (customer aur staff) `LICENSE_EXPIRED` (402); bill, payment, reports, backup, day close chalte rehte hain. Tables ki limit se zyada table banana `LICENSE_LIMIT`.
+24. **Public key abhi khaali hai**: `packages/shared/src/license-key.ts` mein `LICENSE_PUBLIC_KEY = ''` jab tak aap apne PC par `license-tool keygen` na chalayein. Tab tak sirf trial chalta hai (License page par peela note). Tests apni nakli key khud banate hain.
+25. **Maaloom kami**: trial ki tareekh database mein hai. Koi data folder mita kar naya install kare to trial dobara 14 din ka ho jata hai (purana data bhi chala jata hai). Isay mazboot karna ho (Windows registry / Android keystore mein bhi likhna) to Pilot ke baad.
 
 ## Phase 2: Cashier aur printing kaise chalayein
 
@@ -284,6 +296,75 @@ Aakhri run (desktop app wala bundled server, Linux, `--speed 60`), `docs/phase3-
 | WebSocket drops / errors | 0 / 0 |
 | Server memory | ~150 MB |
 
+## Phase 5: v1 features kaise chalayein
+
+- **Waiter → table kholein → "Move to table"** (⇄): khaali table chunein. **"Join tables"** (⊕): doosri bethi hui table chunein, dono ka ek bill.
+- **Cashier → Takeaway**: "New takeaway" / "New delivery" → khana chunein, naam/phone (delivery mein pata) → Send. Ticket ka bill daayein taraf, "Add food" se mazeed khana. Khana tayyar ho to ticket par "Mark served" (haath mein diya).
+- **Kitchen**: item par tap = woh item tayyar (✓). Upar "All stations" se ek station chunein. Station: Admin → Menu → category ka ⚙ → "Kitchen station".
+- **Customer**: "My orders" → **"See bill"**: running bill (wohi hisaab jo cashier chhapega) aur "Ask for the bill".
+- **Admin → Reports**: Sales / By hour / Staff / Cancellations, har ek ka CSV, aur "Print / PDF".
+- **Admin → Audit log** (Manager+): tareekh, staff aur kaam (orders, bills, menu, tables…) se filter. Koi line badli ya mitayi nahi ja sakti.
+- **Admin → License** (Owner): status, din baaqi, **device code** (Copy), license key paste kar ke "Activate". Internet ki zaroorat nahi.
+
+### License banana (sirf aap ke PC par)
+
+Node 18+ chahiye, koi package nahi. **Private key kabhi repo, app ya kisi customer ke PC par na jaye.**
+
+Pehli dafa (ek hi dafa), key pair banayein. Private key repo se bahar `~/.qrmenu-license/` mein jati hai, aur public key `packages/shared/src/license-key.ts` mein likhi jati hai:
+
+```bash
+node packages/license-tool/license-tool.mjs keygen
+```
+
+Phir Android ke resources update karein aur naya build banayein (installer aur APK GitHub Actions se):
+
+```bash
+npx tsx packages/android-host/scripts/export-resources.ts
+```
+
+```bash
+npm run build
+```
+
+Customer ne WhatsApp par device code bheja, to license banayein (Pro = PC, Lite = Android phone):
+
+```bash
+node packages/license-tool/license-tool.mjs issue --key ~/.qrmenu-license/qrmenu-license-private.pem --device QRM-ABCD-EFGH-IJKL --edition pro --tables 20 --days 365 --customer "City Cafe"
+```
+
+Lifetime ke liye `--days 365` ki jagah `--lifetime`, ya tareekh ke liye `--expires 2027-12-31`. Jo `QRM1.…` key chhapti hai, woh customer ko bhejein. Check karne ke liye:
+
+```bash
+node packages/license-tool/license-tool.mjs verify "QRM1.…"
+```
+
+`qrmenu-license-private.pem` ki ek copy USB par rakhein. Yeh gum hui to purane customers ke liye naye license nahi ban sakenge.
+
+## Section 15 checklist: Phase 5 ka status
+
+Section 15 mein Phase 5 ke liye alag items kam hain. Neeche spec ke v1 features (Section 3) aur Section 15 ke jo items Phase 5 ko chhoote hain, dono hain. Har item dono servers (Node aur Kotlin) par contract tests se check hai.
+
+| Item | Status |
+|---|---|
+| Table transfer aur merge (Waiter) | ✅ Tests + browser (`p5-waiter-*.png`). Customer ka phone naye table par chalta rehta hai |
+| Takeaway aur delivery counter se | ✅ Tests + browser (`p5-cashier-*.png`). Bill, payment, day close mein shamil |
+| Kitchen: har item ka alag tick | ✅ Tests + browser (`p5-kitchen-item-ticks.png`) |
+| Kitchen: station filter (Grill, Pizza, Drinks) | ✅ Tests + browser (`p5-kitchen-station-grill.png`) |
+| Cancel par "CANCEL" KOT | ✅ Order aur item dono cancel par; nakli printer par slip ka text check |
+| Customer: table ka running bill | ✅ `GET /public/bill` + "See bill" (`p5-customer-bill.png`) |
+| Reports: ghanta wise, waiter/staff wise, cancel aur discount + CSV/PDF | ✅ CSV tests mein; PDF browser print se |
+| **Section 15**: "Cancel ka reason aur audit log entry" | ✅ Audit log screen (`p5-audit-log.png`): cancel, item cancel, discount, void, price change, delete, transfer, merge, license |
+| License activation (offline, Ed25519) | ✅ `license-tool` se bani key dono servers par activate (test). Ghalat signature, doosra device, kharab key, expired key, ghalat edition reject |
+| Trial 14 din; khatam par naye order band, bill/backup/reports chalte rahen | ✅ Test ghadi 14 din aage kar ke check karta hai |
+| Tables ki limit, features flags | ✅ `LICENSE_LIMIT`; features key mein hain (abhi `all`) |
+| Urdu RTL aur fonts offline | ✅ Saari nayi screens Urdu mein (`p5-license-ur.png`); browser check mein koi bahar ki request nahi |
+| Pehle ke saare tests | ✅ 239 pass; Kotlin host par 163/163 |
+| Asli restaurant mein v1 features | ⬜ Phase 6 (Pilot) |
+
+![Kitchen: item ticks](docs/screenshots/p5-kitchen-item-ticks.png)
+
+![Cashier: takeaway aur delivery](docs/screenshots/p5-cashier-tickets.png)
+
 ## Section 15 checklist: Phase 4 ka status
 
 Version A ka server (Kotlin) aur APK GitHub Actions par bante aur test hote hain (tafseel: [packages/android-host](packages/android-host/README.md)).
@@ -361,9 +442,11 @@ packages/shared        ... slip.ts (KOT / bill / Z-report slip layout)
 packages/server-node   src/app.ts (server), routes/, repo/, migrations.ts, hub.ts (WebSocket), seed.ts
                        src/print/ (render.ts image, escpos.ts, transport.ts LAN/USB, queue.ts, jobs.ts)
                        src/backup.ts (backup / restore), routes/system.ts (setup wizard, backups)
+                       src/license.ts (device code, trial, Ed25519 license check)
 packages/web           src/pages/{customer,kitchen,waiter,cashier,admin,staff}, src/lib (api, live, i18n, auth)
 packages/desktop       src/main.ts (tray app), src/server-entry.ts, build/installer.nsh, scripts/stage.mjs
 packages/staff-app     www/index.html (connect page), android/ (Capacitor project, MainActivity.java)
 packages/android-host  server/ (Kotlin server), jvm/ (PC runner + tests), app/ (Android app), scripts/
+packages/license-tool  license-tool.mjs (keygen / issue / verify / device): sirf aap ke PC par chalayein
 tests/api-contract     specs/*.test.ts
 ```

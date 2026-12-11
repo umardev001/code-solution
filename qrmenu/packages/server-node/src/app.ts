@@ -19,6 +19,7 @@ import { Clock } from './clock.js';
 import { loadConfig, type ServerConfig } from './config.js';
 import { defaultLimits, type Ctx } from './context.js';
 import { migrate, openDatabase, schemaVersion, type DB } from './db.js';
+import { touchLicense } from './license.js';
 import { LATEST_SCHEMA_VERSION } from './migrations.js';
 import { ApiError } from './errors.js';
 import { Hub, type HubClient } from './hub.js';
@@ -89,15 +90,22 @@ function customerFromToken(ctx: Ctx, token: string): CustomerAuth {
   const table = getTableRow(ctx.db, payload.tid);
   if (!table) throw new ApiError('SESSION_CLOSED', 'This table no longer exists. Please scan the QR again.');
   let session: SessionRow | null = null;
+  let tableNow = table;
   if (payload.sid) {
     session = getSessionRow(ctx.db, payload.sid) ?? null;
+    // table merged into another one: the phones follow the session they were merged into
+    for (let hops = 0; session && session.status === 'closed' && session.merged_into && hops < 5; hops++) {
+      session = getSessionRow(ctx.db, session.merged_into) ?? null;
+    }
     if (!session || session.status === 'closed') throw new ApiError('SESSION_CLOSED', 'This table session has ended. Please scan the QR again.');
+    // table transferred: the session (and the phones) moved to another table
+    if (session.table_id && session.table_id !== table.id) tableNow = getTableRow(ctx.db, session.table_id) ?? table;
   } else {
     if (sessionClosedSince(ctx.db, table.id, payload.iat)) throw new ApiError('SESSION_CLOSED', 'This table session has ended. Please scan the QR again.');
     const current = table.current_session_id ? getSessionRow(ctx.db, table.current_session_id) : undefined;
     if (current && current.status !== 'closed') session = current;
   }
-  return { table, session, payload };
+  return { table: tableNow, session, payload };
 }
 
 function authenticate(ctx: Ctx, req: FastifyRequest, ep: Endpoint): { staff: StaffAuth | null; customer: CustomerAuth | null } {
@@ -162,6 +170,7 @@ export async function createServer(overrides: Partial<ServerConfig> & { inMemory
     hostStatus: null,
   };
   ctx.printer = new PrintQueue(ctx);
+  touchLicense(ctx);
   if (ensureOwner(ctx) && config.logger) {
     console.warn('[qrmenu] First start: created user "Owner" with PIN 1234. Change it in Admin > Staff.');
   }

@@ -3,6 +3,7 @@ package com.ironicxsoft.qrmenu.server.routes
 import com.ironicxsoft.qrmenu.server.Ctx
 import com.ironicxsoft.qrmenu.server.Emit
 import com.ironicxsoft.qrmenu.server.Images
+import com.ironicxsoft.qrmenu.server.License
 import com.ironicxsoft.qrmenu.server.Qr
 import com.ironicxsoft.qrmenu.server.core.ApiError
 import com.ironicxsoft.qrmenu.server.core.Crypto
@@ -11,6 +12,7 @@ import com.ironicxsoft.qrmenu.server.core.JMap
 import com.ironicxsoft.qrmenu.server.core.JsonIO
 import com.ironicxsoft.qrmenu.server.core.Row
 import com.ironicxsoft.qrmenu.server.core.Rules
+import com.ironicxsoft.qrmenu.server.core.asMap
 import com.ironicxsoft.qrmenu.server.core.long
 import com.ironicxsoft.qrmenu.server.core.longOrNull
 import com.ironicxsoft.qrmenu.server.core.naturalCompare
@@ -99,8 +101,9 @@ object AdminRoutes {
             val id = Ids.ulid(now)
             val sort = body.longOrNull("sort") ?: ctx.db.long("SELECT COALESCE(MAX(sort), 0) + 10 AS s FROM categories")
             ctx.db.run(
-                "INSERT INTO categories (id, name_en, name_ur, sort, active, printer_id, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
-                id, body["name_en"], body.strOrNull("name_ur") ?: "", sort, if (body["active"] == false) 0 else 1, body.strOrNull("printer_id"), now, now,
+                "INSERT INTO categories (id, name_en, name_ur, sort, active, printer_id, station, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                id, body["name_en"], body.strOrNull("name_ur") ?: "", sort, if (body["active"] == false) 0 else 1, body.strOrNull("printer_id"),
+                body.strOrNull("station")?.trim() ?: "", now, now,
             )
             menuChanged(ctx)
             Emit.menu(ctx, "menu")
@@ -312,6 +315,7 @@ object AdminRoutes {
             val body = a.b
             val label = body.str("label")
             uniqueLabel(ctx, label)
+            License.assertTablesAllowed(ctx, 1)
             val now = ctx.clock.now()
             val id = Ids.ulid(now)
             val sort = body.longOrNull("sort") ?: ctx.db.long("SELECT COALESCE(MAX(sort), 0) + 1 AS s FROM tables WHERE deleted_at IS NULL")
@@ -489,12 +493,73 @@ object AdminRoutes {
                 "data_dir" to ctx.config.dataDir.absolutePath,
                 "uptime_s" to (System.currentTimeMillis() - ctx.startedAt) / 1000,
                 "server_time" to ctx.clock.now(),
-                "license" to obj("status" to "trial", "edition" to "Pro"),
+                "license" to License.status(ctx),
                 "devices" to devices,
                 "ws_clients" to ctx.hub.clients.size.toLong(),
             )
             info["host"] = ctx.hostStatus
             info
         },
+
+        // ---------------- audit log (Phase 5) ----------------
+        "adminAudit" to { a ->
+            val ctx = a.ctx
+            val q = a.query
+            val where = ArrayList<String>()
+            val args = ArrayList<Any?>()
+            q.strOrNull("from")?.let { where.add("a.at >= ?"); args.add(localDayStart(it)) }
+            q.strOrNull("to")?.let { where.add("a.at <= ?"); args.add(localDayStart(it, 1) - 1) }
+            q.strOrNull("user_id")?.let { where.add("a.user_id = ?"); args.add(it) }
+            q.strOrNull("action")?.let {
+                if (it.endsWith(".")) { where.add("a.action LIKE ?"); args.add("$it%") } else { where.add("a.action = ?"); args.add(it) }
+            }
+            q.strOrNull("before")?.let { where.add("a.id < ?"); args.add(it) }
+            val limit = q.longOrNull("limit") ?: 100L
+            args.add(limit + 1)
+            val rows = ctx.db.all(
+                """SELECT a.*, u.name user_name, u.role user_role FROM audit_log a LEFT JOIN users u ON u.id = a.user_id
+                   ${if (where.isNotEmpty()) "WHERE " + where.joinToString(" AND ") else ""} ORDER BY a.id DESC LIMIT ?""",
+                *args.toTypedArray(),
+            )
+            val page = rows.take(limit.toInt())
+            obj(
+                "entries" to page.map { r ->
+                    obj(
+                        "id" to r["id"], "at" to r["at"], "user_id" to r["user_id"], "user_name" to r["user_name"], "user_role" to r["user_role"],
+                        "action" to r["action"], "entity" to r["entity"], "entity_id" to r["entity_id"], "details" to safeJson(r.str("details_json")),
+                    )
+                },
+                "next_before" to if (rows.size > limit) page.last()["id"] else null,
+            )
+        },
+
+        // ---------------- license (Phase 5) ----------------
+        "licenseStatus" to { a ->
+            License.touch(a.ctx)
+            License.status(a.ctx)
+        },
+
+        "adminLicense" to { a -> License.admin(a.ctx) },
+
+        "adminLicenseActivate" to { a ->
+            val ctx = a.ctx
+            val staff = a.requireStaff()
+            val p = License.activate(ctx, a.b.str("key"))
+            Misc.audit(ctx, staff.id, "license.activate", "license", p.strOrNull("id"), obj("edition" to p["edition"], "tables" to p["tables"], "expires" to p["expires"], "customer" to p["customer"]))
+            License.admin(ctx)
+        },
     )
+
+    private fun safeJson(s: String): Map<String, Any?> = try {
+        when (val v = JsonIO.parse(s)) {
+            is Map<*, *> -> v.asMap()
+            else -> obj("value" to v)
+        }
+    } catch (_: Exception) {
+        emptyMap()
+    }
+
+    /** start of a local calendar day (server time zone), plus `plusDays` */
+    private fun localDayStart(iso: String, plusDays: Long = 0): Long =
+        java.time.LocalDate.parse(iso).plusDays(plusDays).atStartOfDay(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli()
 }

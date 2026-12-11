@@ -13,6 +13,8 @@ import { SettingsAdmin } from './SettingsAdmin';
 import { SystemAdmin } from './SystemAdmin';
 import { PrintersAdmin } from './PrintersAdmin';
 import { ReportsAdmin } from './ReportsAdmin';
+import { AuditAdmin } from './AuditAdmin';
+import { LicenseAdmin } from './LicenseAdmin';
 
 const SECTIONS: { path: string; key: TKey; icon: string; perm: Permission; el: React.ReactNode }[] = [
   { path: '', key: 'admin.dashboard', icon: 'grid', perm: 'orders.view', el: <Dashboard /> },
@@ -22,7 +24,9 @@ const SECTIONS: { path: string; key: TKey; icon: string; perm: Permission; el: R
   { path: 'staff', key: 'admin.staff', icon: 'staff', perm: 'staff.manage', el: <StaffAdmin /> },
   { path: 'printers', key: 'admin.printers', icon: 'print', perm: 'settings.manage', el: <PrintersAdmin /> },
   { path: 'settings', key: 'admin.settings', icon: 'settings', perm: 'settings.manage', el: <SettingsAdmin /> },
+  { path: 'audit', key: 'admin.audit', icon: 'list', perm: 'audit.view', el: <AuditAdmin /> },
   { path: 'system', key: 'admin.system', icon: 'server', perm: 'system.info', el: <SystemAdmin /> },
+  { path: 'license', key: 'lic.title', icon: 'check', perm: 'backup.manage', el: <LicenseAdmin /> },
 ];
 
 export function AdminLayout() {

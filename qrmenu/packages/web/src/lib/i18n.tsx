@@ -2,6 +2,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 import type { Lang } from '@qrmenu/shared';
 import { enBilling, urBilling } from './i18n-billing';
+import { enPhase5, urPhase5 } from './i18n-phase5';
 import { enSetup, urSetup } from './i18n-setup';
 
 const enBase = {
@@ -253,12 +254,13 @@ const enBase = {
   'admin.unblock': "Unblock",
 };
 
-const en = { ...enBase, ...enBilling, ...enSetup };
+const en = { ...enBase, ...enBilling, ...enSetup, ...enPhase5 };
 type Key = keyof typeof en;
 
 const ur: Partial<Record<Key, string>> = {
   ...urBilling,
   ...urSetup,
+  ...urPhase5,
   'app.name': 'کیو آر مینو',
   'common.cancel': 'منسوخ',
   'common.save': 'محفوظ کریں',
@@ -554,6 +556,8 @@ export function useI18n(): LangCtx {
 export function errorText(t: TFn, e: unknown): string {
   const code = (e as { code?: string })?.code;
   if (code === 'NETWORK') return t('err.NETWORK');
+  if (code === 'LICENSE_EXPIRED') return t('err.LICENSE_EXPIRED');
+  if (code === 'LICENSE_LIMIT') return t('err.LICENSE_LIMIT');
   const msg = (e as Error)?.message;
   return msg || t('err.generic');
 }

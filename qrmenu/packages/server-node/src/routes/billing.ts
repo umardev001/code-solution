@@ -6,8 +6,11 @@ import {
   PAYMENT_METHODS,
   ulid,
   type BillCreateBody,
+  type CancellationsReport,
   type Discount,
+  type HourlyReport,
   type ItemsReport,
+  type StaffReport,
   type PaymentBody,
   type SummaryReport,
 } from '@qrmenu/shared';
@@ -203,6 +206,68 @@ function sendCsv(reply: FastifyReply, name: string, rows: (string | number)[][])
 
 function inList(ids: string[]): string {
   return `(${ids.map(() => '?').join(',') || "''"})`;
+}
+
+const ROLE_RANK: Record<string, number> = { owner: 0, manager: 1, cashier: 2, waiter: 3, kitchen: 4 };
+
+type CancelRow = CancellationsReport['rows'][number];
+/** Every cancelled order / item, rejected order, void bill and discount of these business days, oldest first. */
+function cancelRows(ctx: Ctx, ids: string[]): CancelRow[] {
+  const inDays = inList(ids);
+  const userNames = new Map((ctx.db.prepare('SELECT id, name FROM users').all() as { id: string; name: string }[]).map((u) => [u.id, u.name]));
+  const labels = new Map((ctx.db.prepare('SELECT id, label FROM tables').all() as { id: string; label: string }[]).map((t) => [t.id, t.label]));
+  const by = (id: string | null) => ({ by_id: id, by_name: id ? (userNames.get(id) ?? null) : null });
+  const out: CancelRow[] = [];
+  for (const o of ctx.db
+    .prepare(
+      `SELECT o.id, o.day_no, o.table_id, o.status, o.updated_at, o.cancel_reason, o.cancelled_by,
+              COALESCE((SELECT SUM(line_total) FROM order_items i WHERE i.order_id = o.id AND i.cancelled = 0), 0) amount,
+              (SELECT COUNT(*) FROM order_items i WHERE i.order_id = o.id AND i.cancelled = 0) left_items
+         FROM orders o WHERE o.business_day_id IN ${inDays} AND o.status IN ('cancelled','rejected')`,
+    )
+    .all(...ids) as { id: string; day_no: number; table_id: string | null; status: string; updated_at: number; cancel_reason: string | null; cancelled_by: string | null; amount: number; left_items: number }[]) {
+    // an order whose last item was cancelled on its own is already listed item by item
+    if (o.status === 'cancelled' && o.left_items === 0) continue;
+    out.push({
+      at: o.updated_at,
+      kind: o.status === 'rejected' ? 'order_reject' : 'order_cancel',
+      ref: `Order #${o.day_no}`,
+      table_label: o.table_id ? (labels.get(o.table_id) ?? null) : null,
+      item: null,
+      amount: o.amount,
+      reason: o.cancel_reason,
+      ...by(o.cancelled_by),
+    });
+  }
+  for (const i of ctx.db
+    .prepare(
+      `SELECT i.name_snapshot, i.qty, i.line_total, i.cancel_reason, i.cancelled_by, i.cancelled_at, o.day_no, o.table_id, o.updated_at
+         FROM order_items i JOIN orders o ON o.id = i.order_id
+        WHERE o.business_day_id IN ${inDays} AND i.cancelled = 1`,
+    )
+    .all(...ids) as { name_snapshot: string; qty: number; line_total: number; cancel_reason: string | null; cancelled_by: string | null; cancelled_at: number | null; day_no: number; table_id: string | null; updated_at: number }[]) {
+    out.push({
+      at: i.cancelled_at ?? i.updated_at,
+      kind: 'item_cancel',
+      ref: `Order #${i.day_no}`,
+      table_label: i.table_id ? (labels.get(i.table_id) ?? null) : null,
+      item: `${i.qty} x ${i.name_snapshot}`,
+      amount: i.line_total,
+      reason: i.cancel_reason,
+      ...by(i.cancelled_by),
+    });
+  }
+  for (const b of ctx.db
+    .prepare(`SELECT bill_no, table_id, status, total, updated_at, created_at, void_reason, voided_by, discount_amount, discount_reason, discount_by FROM bills WHERE business_day_id IN ${inDays}`)
+    .all(...ids) as { bill_no: number; table_id: string | null; status: string; total: number; updated_at: number; created_at: number; void_reason: string | null; voided_by: string | null; discount_amount: number; discount_reason: string | null; discount_by: string | null }[]) {
+    const table = b.table_id ? (labels.get(b.table_id) ?? null) : null;
+    if (b.status === 'void') {
+      out.push({ at: b.updated_at, kind: 'bill_void', ref: `Bill #${b.bill_no}`, table_label: table, item: null, amount: b.total, reason: b.void_reason, ...by(b.voided_by) });
+    } else if (b.discount_amount > 0) {
+      out.push({ at: b.created_at, kind: 'discount', ref: `Bill #${b.bill_no}`, table_label: table, item: null, amount: b.discount_amount, reason: b.discount_reason, ...by(b.discount_by) });
+    }
+  }
+  return out.sort((x, y) => x.at - y.at);
 }
 
 export const billingHandlers: HandlerMap = {
@@ -445,9 +510,14 @@ export const billingHandlers: HandlerMap = {
     const staff = requireStaff(a);
     const cur = currentBusinessDay(ctx.db);
     if (!cur) throw new ApiError('CONFLICT', 'No business day is open');
-    const open = ctx.db
-      .prepare(`SELECT t.label FROM table_sessions s JOIN tables t ON t.id = s.table_id WHERE s.status <> 'closed' ORDER BY t.sort, t.label`)
-      .all() as { label: string }[];
+    const open = (
+      ctx.db
+        .prepare(
+          `SELECT t.label, s.kind, (SELECT MIN(day_no) FROM orders o WHERE o.session_id = s.id) ticket
+             FROM table_sessions s LEFT JOIN tables t ON t.id = s.table_id WHERE s.status <> 'closed' ORDER BY t.sort, t.label, s.opened_at`,
+        )
+        .all() as { label: string | null; kind: string; ticket: number | null }[]
+    ).map((r) => ({ label: r.label ?? `${r.kind === 'delivery' ? 'Delivery' : 'Takeaway'} #${r.ticket ?? '?'}` }));
     if (open.length > 0) {
       throw new ApiError('OPEN_TABLES', `Tables still open: ${open.map((o) => o.label).join(', ')}. Take payment or close them first.`, { tables: open.map((o) => o.label) });
     }
@@ -522,6 +592,139 @@ export const billingHandlers: HandlerMap = {
       ...days.map((d) => [date(d.opened_at), date(d.closed_at), d.bills, csvRupees(d.total)]),
     ];
     return sendCsv(reply, 'sales-summary', rows);
+  },
+
+  reportHourly: (a) => {
+    const { ctx, query, reply } = a;
+    const range = resolveRange(ctx, a);
+    const ids = range.dayIds;
+    const hours = Array.from({ length: 24 }, (_, hour) => ({ hour, orders: 0, items: 0, bills: 0, sales: 0 }));
+    if (ids.length) {
+      const orders = ctx.db
+        .prepare(
+          `SELECT o.created_at, COALESCE((SELECT SUM(qty) FROM order_items i WHERE i.order_id = o.id AND i.cancelled = 0), 0) items
+             FROM orders o WHERE o.business_day_id IN ${inList(ids)} AND o.status NOT IN ('rejected','cancelled')`,
+        )
+        .all(...ids) as { created_at: number; items: number }[];
+      for (const o of orders) {
+        const h = hours[new Date(o.created_at).getHours()];
+        h.orders++;
+        h.items += o.items;
+      }
+      const bills = ctx.db.prepare(`SELECT paid_at, total FROM bills WHERE status = 'paid' AND business_day_id IN ${inList(ids)}`).all(...ids) as { paid_at: number; total: number }[];
+      for (const b of bills) {
+        const h = hours[new Date(b.paid_at).getHours()];
+        h.bills++;
+        h.sales += b.total;
+      }
+    }
+    const busiest = hours.reduce<(typeof hours)[number] | null>((best, h) => (h.orders > 0 && (!best || h.orders > best.orders) ? h : best), null);
+    const report: HourlyReport = { range: rangeDto(range, ctx), hours, busiest_hour: busiest?.hour ?? null };
+    if (query.format !== 'csv') return report;
+    return sendCsv(reply, 'hourly-sales', [
+      ['Hour', 'Orders', 'Items', 'Bills paid', 'Sales (Rs)'],
+      ...hours.map((h) => [`${pad2(h.hour)}:00-${pad2(h.hour)}:59`, h.orders, h.items, h.bills, csvRupees(h.sales)]),
+      ['TOTAL', hours.reduce((x, h) => x + h.orders, 0), hours.reduce((x, h) => x + h.items, 0), hours.reduce((x, h) => x + h.bills, 0), csvRupees(hours.reduce((x, h) => x + h.sales, 0))],
+    ]);
+  },
+
+  reportStaff: (a) => {
+    const { ctx, query, reply } = a;
+    const range = resolveRange(ctx, a);
+    const ids = range.dayIds;
+    type Row = StaffReport['staff'][number];
+    const users = new Map(
+      (ctx.db.prepare('SELECT id, name, role FROM users').all() as { id: string; name: string; role: Row['role'] }[]).map((u) => [u.id, u]),
+    );
+    const rows = new Map<string, Row>();
+    const row = (id: string): Row => {
+      let r = rows.get(id);
+      if (!r) {
+        const u = users.get(id);
+        r = {
+          user_id: id,
+          name: u?.name ?? 'Unknown',
+          role: u?.role ?? null,
+          orders: 0,
+          order_amount: 0,
+          approved: 0,
+          served: 0,
+          bills: 0,
+          payments: 0,
+          payments_amount: 0,
+          discounts: 0,
+          discount_amount: 0,
+          cancellations: 0,
+          cancelled_amount: 0,
+        };
+        rows.set(id, r);
+      }
+      return r;
+    };
+    if (ids.length) {
+      const inDays = inList(ids);
+      const lineSum = `COALESCE((SELECT SUM(line_total) FROM order_items i WHERE i.order_id = o.id AND i.cancelled = 0), 0)`;
+      for (const o of ctx.db
+        .prepare(`SELECT o.created_by, ${lineSum} amount FROM orders o WHERE o.business_day_id IN ${inDays} AND o.created_by IS NOT NULL AND o.status NOT IN ('rejected','cancelled')`)
+        .all(...ids) as { created_by: string; amount: number }[]) {
+        const r = row(o.created_by);
+        r.orders++;
+        r.order_amount += o.amount;
+      }
+      for (const o of ctx.db.prepare(`SELECT accepted_by u, COUNT(*) n FROM orders WHERE business_day_id IN ${inDays} AND accepted_by IS NOT NULL GROUP BY accepted_by`).all(...ids) as { u: string; n: number }[]) row(o.u).approved += o.n;
+      for (const o of ctx.db.prepare(`SELECT served_by u, COUNT(*) n FROM orders WHERE business_day_id IN ${inDays} AND served_by IS NOT NULL GROUP BY served_by`).all(...ids) as { u: string; n: number }[]) row(o.u).served += o.n;
+      for (const b of ctx.db.prepare(`SELECT created_by u, COUNT(*) n FROM bills WHERE business_day_id IN ${inDays} AND status <> 'void' AND created_by IS NOT NULL GROUP BY created_by`).all(...ids) as { u: string; n: number }[]) row(b.u).bills += b.n;
+      for (const p of ctx.db
+        .prepare(`SELECT p.received_by u, COUNT(*) n, SUM(p.amount) amount FROM payments p JOIN bills b ON b.id = p.bill_id WHERE b.business_day_id IN ${inDays} AND p.received_by IS NOT NULL GROUP BY p.received_by`)
+        .all(...ids) as { u: string; n: number; amount: number }[]) {
+        const r = row(p.u);
+        r.payments += p.n;
+        r.payments_amount += p.amount;
+      }
+      for (const d of ctx.db
+        .prepare(`SELECT discount_by u, COUNT(*) n, SUM(discount_amount) amount FROM bills WHERE business_day_id IN ${inDays} AND status <> 'void' AND discount_amount > 0 AND discount_by IS NOT NULL GROUP BY discount_by`)
+        .all(...ids) as { u: string; n: number; amount: number }[]) {
+        const r = row(d.u);
+        r.discounts += d.n;
+        r.discount_amount += d.amount;
+      }
+      for (const c of cancelRows(ctx, ids)) {
+        if (!c.by_id || (c.kind !== 'order_cancel' && c.kind !== 'item_cancel')) continue;
+        const r = row(c.by_id);
+        r.cancellations++;
+        r.cancelled_amount += c.amount;
+      }
+    }
+    const list = [...rows.values()].sort((x, y) => (ROLE_RANK[x.role ?? 'kitchen'] ?? 9) - (ROLE_RANK[y.role ?? 'kitchen'] ?? 9) || x.name.localeCompare(y.name));
+    const report: StaffReport = { range: rangeDto(range, ctx), staff: list };
+    if (query.format !== 'csv') return report;
+    return sendCsv(reply, 'staff-report', [
+      ['Name', 'Role', 'Orders taken', 'Order amount (Rs)', 'QR orders approved', 'Orders served', 'Bills made', 'Payments', 'Payments (Rs)', 'Discounts', 'Discount (Rs)', 'Cancellations', 'Cancelled (Rs)'],
+      ...list.map((r) => [r.name, r.role ?? '', r.orders, csvRupees(r.order_amount), r.approved, r.served, r.bills, r.payments, csvRupees(r.payments_amount), r.discounts, csvRupees(r.discount_amount), r.cancellations, csvRupees(r.cancelled_amount)]),
+    ]);
+  },
+
+  reportCancellations: (a) => {
+    const { ctx, query, reply } = a;
+    const range = resolveRange(ctx, a);
+    const rows = range.dayIds.length ? cancelRows(ctx, range.dayIds) : [];
+    const kinds: CancellationsReport['totals'][number]['kind'][] = ['order_cancel', 'item_cancel', 'order_reject', 'bill_void', 'discount'];
+    const totals = kinds.map((kind) => {
+      const of = rows.filter((r) => r.kind === kind);
+      return { kind, count: of.length, amount: of.reduce((x, r) => x + r.amount, 0) };
+    });
+    const report: CancellationsReport = { range: rangeDto(range, ctx), rows, totals };
+    if (query.format !== 'csv') return report;
+    const off = report.range.utc_offset_minutes;
+    const time = (ms: number) => new Date(ms + off * 60_000).toISOString().slice(0, 16).replace('T', ' ');
+    const label: Record<string, string> = { order_cancel: 'Order cancelled', item_cancel: 'Item cancelled', order_reject: 'Order rejected', bill_void: 'Bill void', discount: 'Discount' };
+    return sendCsv(reply, 'cancellations-discounts', [
+      ['Time', 'Type', 'Ref', 'Table', 'Item', 'Amount (Rs)', 'Reason', 'By'],
+      ...rows.map((r) => [time(r.at), label[r.kind], r.ref, r.table_label ?? '', r.item ?? '', csvRupees(r.amount), r.reason ?? '', r.by_name ?? '']),
+      [],
+      ['Type', 'Count', 'Amount (Rs)'],
+      ...totals.map((t) => [label[t.kind], t.count, csvRupees(t.amount)]),
+    ]);
   },
 
   reportItems: (a) => {
